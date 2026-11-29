@@ -20,7 +20,8 @@ class NotFoundPage extends StatelessWidget {
             child: PlaceholderView(
               icon: Icons.explore_off_outlined,
               title: 'Halaman tidak ditemukan',
-              message: 'Rute "${routeName ?? '-'}" belum tersedia '
+              message:
+                  'Rute "${routeName ?? '-'}" belum tersedia '
                   'atau datanya tidak lengkap.',
             ),
           ),

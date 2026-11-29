@@ -88,7 +88,7 @@ class AppTheme {
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.primaryLight,
         labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => GoogleFonts.inter(
+          (states) => GoogleFonts.inter(
             fontSize: 12,
             fontWeight: FontWeight.w600,
             color: states.contains(WidgetState.selected)
@@ -97,7 +97,7 @@ class AppTheme {
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
-              (states) => IconThemeData(
+          (states) => IconThemeData(
             color: states.contains(WidgetState.selected)
                 ? AppColors.primary
                 : AppColors.textSecondary,

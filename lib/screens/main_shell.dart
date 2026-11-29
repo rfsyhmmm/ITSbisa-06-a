@@ -16,15 +16,25 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  String _donasiQuery = '';
 
   void _openTab(int index) => setState(() => _index = index);
+
+  void _searchFromHome(String query) => setState(() {
+    _donasiQuery = query;
+    _index = 1;
+  });
 
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(onOpenDonasiTab: () => _openTab(1)),
-      const DonasiPage(),
-      const RiwayatPage(),
+      HomePage(
+        active: _index == 0,
+        onOpenDonasiTab: () => _openTab(1),
+        onSearch: _searchFromHome,
+      ),
+      DonasiPage(active: _index == 1, initialQuery: _donasiQuery),
+      RiwayatPage(active: _index == 2),
       const ProfilPage(),
     ];
 
