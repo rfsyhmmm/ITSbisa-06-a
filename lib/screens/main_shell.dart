@@ -28,7 +28,7 @@ class _MainShellState extends State<MainShell> {
       const ProfilPage(),
     ];
 
-    return Scaffold(
+    final scaffold = Scaffold(
       // IndexedStack menjaga posisi scroll tiap tab saat berpindah.
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
@@ -58,5 +58,17 @@ class _MainShellState extends State<MainShell> {
         ],
       ),
     );
+
+    return PopScope(
+      canPop: _index == 0,
+      onPopInvokedWithResult: _onBack,
+      child: scaffold,
+    );
+  }
+
+  /// Tombol back Android: dari tab Donasi, Riwayat, atau Profil kembali ke
+  /// Home dulu. Baru keluar aplikasi kalau back ditekan saat di Home.
+  void _onBack(bool didPop, Object? result) {
+    if (!didPop) _openTab(0);
   }
 }

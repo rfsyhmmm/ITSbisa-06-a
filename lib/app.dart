@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/screens/not_found_page.dart';
 import 'package:itsbisa/theme/app_theme.dart';
 
 /// Akar aplikasi: tema dan daftar rute diatur di sini.
@@ -16,6 +17,12 @@ class MyApp extends StatelessWidget {
       initialRoute: AppRoutes.splash,
       routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,
+      // Rute salah ketik, atau rute yang datanya (arguments) tidak sesuai,
+      // menampilkan halaman ini, bukan error merah.
+      onUnknownRoute: (settings) => MaterialPageRoute(
+        settings: settings,
+        builder: (_) => NotFoundPage(routeName: settings.name),
+      ),
     );
   }
 }
