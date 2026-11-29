@@ -14,7 +14,9 @@ Kalau butuh warna atau komponen baru, tambahkan di sana dulu, lalu catat di file
 | Nama di kode | Hex | Dipakai untuk |
 |---|---|---|
 | `AppColors.primary` | `#0CC0D9` (BiruMuda/B300) | Tombol utama, menu bawah aktif, progress bar, gelombang |
+| `AppColors.primaryDark` | `#089EB3` | Teks feedback tersimpan di halaman Profil |
 | `AppColors.primaryLight` | `#E7F9FB` | Latar Login/Register/Splash, latar ikon |
+| `AppColors.avatarLight` | `#9CE7F2` | Latar lingkaran avatar default di halaman Profil |
 | `AppColors.navy` | `#0B2A5B` | Logo, tombol **Donasi** di detail kampanye, ikon header |
 | `AppColors.background` | `#F7FBFC` | Latar halaman umum |
 | `AppColors.surface` | `#FFFFFF` | Kartu, kolom input, AppBar |
@@ -83,7 +85,7 @@ Halaman alur kampanye & donasi mengikuti frame **Canonical UI** di halaman Figma
 | Home | tab 1 | `screens/home/home_page.dart` |
 | S02.02 Temukan Kampanye, S02.03 Hasil Pencarian | tab 2 | `screens/donasi/donasi_page.dart` |
 | S05.06 Riwayat | tab 3 | `screens/riwayat/riwayat_page.dart` |
-| Profil (+ Panel Admin) | tab 4 | `screens/profil/profil_page.dart` |
+| S01.05 Profil | tab 4 | `screens/profil/profil_page.dart`, `widgets/edit_profile_sheet.dart` |
 | Detail kampanye | `/kampanye/detail` | `screens/campaign/campaign_detail_page.dart` |
 | S05.01 Donasi Dana + sheet 101:6006 | `/donasi/form` | `screens/campaign/donation_form_page.dart`, `widgets/amount_sheet.dart` |
 | S05.04 Pembayaran Donasi | `/donasi/status` | `screens/campaign/payment_status_page.dart` |

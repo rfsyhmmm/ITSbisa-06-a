@@ -35,7 +35,7 @@ class _MainShellState extends State<MainShell> {
       ),
       DonasiPage(active: _index == 1, initialQuery: _donasiQuery),
       RiwayatPage(active: _index == 2),
-      const ProfilPage(),
+      ProfilPage(active: _index == 3, onBack: () => _openTab(0)),
     ];
 
     final scaffold = Scaffold(
@@ -43,6 +43,8 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
+        indicatorColor: Colors.transparent,
+        elevation: 0,
         onDestinationSelected: _openTab,
         destinations: const [
           NavigationDestination(
@@ -62,7 +64,7 @@ class _MainShellState extends State<MainShell> {
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
+            selectedIcon: Icon(Icons.person_outline),
             label: 'Profil',
           ),
         ],

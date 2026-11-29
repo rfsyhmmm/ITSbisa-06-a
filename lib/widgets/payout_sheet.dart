@@ -59,21 +59,30 @@ class PayoutCard extends StatelessWidget {
 /// Bottom sheet untuk mengisi nama dan rekening pencairan.
 /// Mengembalikan true jika berhasil disimpan.
 class PayoutSheet extends StatefulWidget {
-  const PayoutSheet({super.key, this.initial});
+  const PayoutSheet({super.key, this.initial, this.onSave});
 
   final PayoutInfo? initial;
+  final Future<void> Function(PayoutInfo updated)? onSave;
 
-  static Future<bool> show(BuildContext context, PayoutInfo? initial) async {
-    final saved = await showModalBottomSheet<bool>(
+  static Future<PayoutInfo?> showWithResult(
+    BuildContext context,
+    PayoutInfo? initial, {
+    Future<void> Function(PayoutInfo updated)? onSave,
+  }) {
+    return showModalBottomSheet<PayoutInfo>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.background,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (_) => PayoutSheet(initial: initial),
+      builder: (_) => PayoutSheet(initial: initial, onSave: onSave),
     );
-    return saved ?? false;
+  }
+
+  static Future<bool> show(BuildContext context, PayoutInfo? initial) async {
+    final saved = await showWithResult(context, initial);
+    return saved != null;
   }
 
   @override
@@ -108,14 +117,26 @@ class _PayoutSheetState extends State<PayoutSheet> {
     if (_saving || !_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await CampaignService.updatePayout(
-        fullName: _name.text,
+      final updated = PayoutInfo(
+        fullName: _name.text.trim(),
         payoutMethod: _method,
-        bankName: _bank.text,
-        accountNumber: _number.text,
-        accountHolder: _holder.text,
+        bankName: _bank.text.trim(),
+        accountNumber: _number.text.trim(),
+        accountHolder: _holder.text.trim(),
+        role: widget.initial?.role ?? 'user',
       );
-      if (mounted) Navigator.pop(context, true);
+      if (widget.onSave != null) {
+        await widget.onSave!(updated);
+      } else {
+        await CampaignService.updatePayout(
+          fullName: updated.fullName ?? '',
+          payoutMethod: updated.payoutMethod ?? 'bank',
+          bankName: updated.bankName ?? '',
+          accountNumber: updated.accountNumber ?? '',
+          accountHolder: updated.accountHolder ?? '',
+        );
+      }
+      if (mounted) Navigator.pop(context, updated);
     } catch (e) {
       if (mounted) showSnack(context, friendlyError(e));
     } finally {
