@@ -222,6 +222,28 @@ class _ProfilPageState extends State<ProfilPage> {
                     ),
                     const SizedBox(height: 14),
                     _DonorBadgesCard(badges: _data.badges),
+                    if (!_loading && _loadError == null && _data.isAdmin) ...[
+                      const SizedBox(height: 14),
+                      _ProfileCard(
+                        child: Material(
+                          color: AppColors.surface,
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.admin_panel_settings_outlined,
+                              color: AppColors.navy,
+                            ),
+                            title: const Text('Panel Admin'),
+                            subtitle: const Text(
+                              'Verifikasi kampanye dan pencairan dana',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () =>
+                                Navigator.pushNamed(context, AppRoutes.admin),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -297,7 +319,9 @@ class _ProfileHeaderCard extends StatelessWidget {
           CircleAvatar(
             radius: 32,
             backgroundColor: AppColors.avatarLight,
-            backgroundImage: hasAvatarUrl ? NetworkImage(data.avatarUrl!) : null,
+            backgroundImage: hasAvatarUrl
+                ? NetworkImage(data.avatarUrl!)
+                : null,
             child: hasAvatarUrl
                 ? null
                 : const Icon(
@@ -379,10 +403,7 @@ class _PayoutSummaryCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(data.payoutHolderName, style: detailStyle),
           ] else
-            Text(
-              'Rekening atau e-wallet belum diisi.',
-              style: detailStyle,
-            ),
+            Text('Rekening atau e-wallet belum diisi.', style: detailStyle),
           const SizedBox(height: 16),
           PrimaryButton(
             label: 'Atur Rekening',

@@ -26,6 +26,7 @@ class ProfileViewData {
     required this.payout,
     this.avatarUrl,
     this.badges = const [],
+    this.role = 'user',
   });
 
   final String fullName;
@@ -33,6 +34,8 @@ class ProfileViewData {
   final String? avatarUrl;
   final PayoutInfo payout;
   final List<DonorBadge> badges;
+  final String role;
+  bool get isAdmin => role == 'admin';
 
   bool get hasPayout => payout.isComplete;
 
@@ -60,12 +63,14 @@ class ProfileViewData {
     String? avatarUrl,
     PayoutInfo? payout,
     List<DonorBadge>? badges,
+    String? role,
   }) => ProfileViewData(
     fullName: fullName ?? this.fullName,
     email: email ?? this.email,
     avatarUrl: avatarUrl ?? this.avatarUrl,
     payout: payout ?? this.payout,
     badges: badges ?? this.badges,
+    role: role ?? this.role,
   );
 
   /// Membuat data tampilan dari respons backend `CampaignService.fetchMyProfile`.
@@ -79,6 +84,7 @@ class ProfileViewData {
       fullName: name.isEmpty ? fallbackName : name,
       email: email.trim().isEmpty ? '-' : email.trim(),
       payout: info,
+      role: info.role,
     );
   }
 
