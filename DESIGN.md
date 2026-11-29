@@ -49,8 +49,12 @@ Aset dari Figma (`assets/images/`): `wave_top.png` (Login/Register), `wave_botto
 | Isi | 14 | Regular |
 | Keterangan kecil | 12 | Regular |
 
-Font Figma belum dipasang (masih font bawaan Android). Kalau mau sama persis,
-cek nama font di panel kanan Figma, lalu pasang lewat folder `assets/fonts` dan `pubspec.yaml`.
+Font sudah dipasang di tema (`lib/theme/app_theme.dart`, package `google_fonts`):
+**Inter** untuk teks isi dan **Manrope** untuk judul. Semua halaman otomatis ikut,
+jadi **jangan menulis `fontFamily` di halaman**. Untuk judul besar, pakai
+`Theme.of(context).textTheme.headlineMedium` (atau `headlineSmall`/`titleLarge`)
+supaya otomatis memakai Manrope. Font diunduh saat aplikasi pertama kali dibuka,
+jadi emulator perlu internet.
 
 ## 4. Komponen (`lib/widgets/`)
 
@@ -121,6 +125,18 @@ Font Figma: **Manrope** (judul) dan **Inter** (isi). Belum dipasang di proyek; t
 
 Menu bawah: **Home, Donasi, Riwayat, Profil** (`screens/main_shell.dart`).
 
+### Aturan navigasi
+
+- Pindah halaman selalu lewat nama rute: `Navigator.pushNamed(context, AppRoutes.namaRute)`.
+  Jangan `Navigator.push(MaterialPageRoute(...))` langsung di halaman.
+- Rute baru: tambahkan nama dan halamannya di `lib/routes/app_routes.dart`,
+  lalu catat di tabel di atas.
+- Rute yang tidak terdaftar, atau rute yang datanya (`arguments`) tidak sesuai,
+  otomatis membuka `screens/not_found_page.dart`, bukan error merah.
+- AppBar tidak perlu diberi gaya sendiri: tema sudah membuat judul navy tebal rata kiri.
+- Tombol back Android di tab Donasi, Riwayat, atau Profil kembali ke Home dulu;
+  di Home, back menutup aplikasi.
+- 
 ## 6. Bagian Figma yang sengaja tidak dipasang
 
 | Di Figma | Alasan |
