@@ -185,6 +185,13 @@ class CampaignService {
     return PayoutInfo.fromMap(row);
   }
 
+  static Future<void> updateProfileName(String fullName) async {
+    await _db
+        .from('profiles')
+        .update({'full_name': fullName.trim()})
+        .eq('id', _uid);
+  }
+
   static Future<void> updatePayout({
     required String fullName,
     required String payoutMethod,

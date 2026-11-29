@@ -7,7 +7,9 @@ class AppColors {
   static const primary = Color(
     0xFF0CC0D9,
   ); // BiruMuda/B300 di Figma (tombol, menu aktif)
+  static const primaryDark = Color(0xFF089EB3); // teks feedback tersimpan
   static const primaryLight = Color(0xFFE7F9FB); // latar halaman Canonical UI
+  static const avatarLight = Color(0xFF9CE7F2); // latar lingkaran avatar profil
   static const navy = Color(0xFF0B2A5B); // tombol Donasi di detail kampanye
   static const background = Color(0xFFF7FBFC);
   static const surface = Colors.white;
