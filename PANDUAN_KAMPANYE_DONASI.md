@@ -1,150 +1,125 @@
-# Panduan Penerapan: Alur Kampanye & Donasi ITSbisa
+# Penerapan dan pengujian alur dana ITSbisa (Supabase v2)
 
-Dokumen ini menjelaskan cara memasang fitur **Proses A (kampanye)** dan **Proses B (donasi dana)** ke proyek Flutter ITSbisa, berurutan dari database sampai aplikasi.
+Branch: `experimental/kampanye-donasi`. Acuan: dokumen perancangan ITSbisa halaman 14–18 dan 27–33. Pembayaran memakai Midtrans Sandbox; pencairan berupa simulasi manual admin.
 
-Cakupan: F03 Beranda/cari/kategori, F04 Detail, F05 Pengajuan, F06 Verifikasi admin, F07 Donasi + Midtrans, F08 Riwayat + lanjutkan pembayaran, F10 Penutupan otomatis, F11 Pencairan, F12 Laporan.
-Tidak termasuk: donasi barang (tabelnya belum ada di SQL v1), kabar terbaru versi penggalang (F09, hanya ditampilkan), lencana, notifikasi UI, kelola kategori/pengguna.
+## 1. Database yang sudah ada
 
----
+Gunakan proyek Supabase yang sama dengan `lib/main.dart`. Buat backup sebelum penerapan dan periksa apakah struktur aktif masih sesuai dump v2.
 
-## Langkah 1 — Database Supabase
+Di Dashboard proyek → **SQL Editor → New query**, salin **seluruh** isi `supabase/migrations/003_money_flow_v2.sql`, kemudian Run. Untuk proyek v2 ini **jangan menjalankan 002 dan jangan menjalankan `supabase db push`**, karena 002 merupakan migrasi eksperimental lama. File 003 berdiri sendiri di atas skema v2 dan telah diuji dapat dijalankan ulang.
 
-1. Pastikan `itsbisa_supabase_v1.sql` sudah dijalankan di proyek Supabase.
-2. Buka **Dashboard → SQL Editor**, tempel isi `supabase/migrations/002_alur_kampanye_donasi.sql`, lalu **Run** (sekali saja).
-   File ini menambah: RPC daftar kampanye, pembuatan donasi, pemrosesan notifikasi Midtrans, penutupan kampanye, pencairan, laporan, serta 4 bucket Storage beserta policy-nya.
-3. Aktifkan penutupan otomatis (F10):
-   - **Database → Extensions** → aktifkan `pg_cron`.
-   - Di SQL Editor jalankan:
-     ```sql
-     select cron.schedule('itsbisa-close-campaigns', '*/15 * * * *', $$select public.close_campaigns()$$);
-     ```
-4. Jadikan satu akun sebagai admin (akun harus sudah daftar dan verifikasi email ITS):
-   ```sql
-   update public.profiles set role = 'admin'
-   where id = (select id from auth.users where email = 'email-admin@its.ac.id');
-   ```
+Migrasi menambah RPC khusus uang `get_money_campaigns` dan `create_money_donation`, redirect pembayaran, idempotensi checkout, pemeriksaan pencairan/laporan, serta policy empat bucket. Tabel barang, fungsi serah terima, dan trigger lencana tetap dipertahankan. `close_due_campaigns()` menjadi satu pintu penutupan kampanye v2. Jika nama/tipe objek aktif berbeda, hentikan dan periksa perbedaannya; jangan menghapus tabel untuk memaksa migrasi lolos.
 
-## Langkah 2 — Midtrans Sandbox
+Bucket yang diharapkan:
 
-1. Daftar/masuk di <https://dashboard.sandbox.midtrans.com>.
-2. **Settings → Access Keys**: salin **Server Key** (awalan `SB-Mid-server-`). Jangan dimasukkan ke kode Flutter.
-3. **Settings → Payment → Notification URL**, isi:
-   ```
-   https://<project-ref>.supabase.co/functions/v1/midtrans-notification
-   ```
-   `<project-ref>` ITSbisa ada di URL Supabase pada `lib/main.dart`.
-
-## Langkah 3 — Edge Functions (Git Bash)
-
-Butuh Node.js. Supabase CLI dijalankan lewat `npx` (CLI tidak mendukung `npm install -g`).
-
-```bash
-cd /d/ITSbisa-06-a                      # folder proyek (berisi folder supabase/)
-npx supabase login
-npx supabase link --project-ref <project-ref>
-
-# kunci Midtrans (disimpan di Supabase, bukan di aplikasi)
-npx supabase secrets set MIDTRANS_SERVER_KEY=SB-Mid-server-xxxx MIDTRANS_IS_PRODUCTION=false
-
-# deploy dua fungsi
-npx supabase functions deploy create-donation --no-verify-jwt
-npx supabase functions deploy midtrans-notification --no-verify-jwt
-```
-
-Tanpa CLI: buat fungsi lewat **Dashboard → Edge Functions → Deploy a new function → Via Editor**, salin `index.ts` masing-masing beserta `_shared/env.ts` (ubah import `../_shared/env.ts` menjadi `./env.ts`), matikan **Verify JWT**, lalu isi secret di **Edge Functions → Secrets**.
-
-| Fungsi | Dipanggil oleh | Tugas |
+| Bucket | Akses | Batas per berkas |
 |---|---|---|
-| `create-donation` | Aplikasi (`DonationService.createDonation`) | Cek pengguna → RPC `create_donation` → buat transaksi Snap → simpan `redirect_url` |
-| `midtrans-notification` | Server Midtrans | Cek `signature_key` → ambil status resmi ke API Midtrans → RPC `apply_payment_notification` |
+| campaign-covers | Publik | 5 MB, JPG/PNG/WebP |
+| campaign-documents | Privat | 10 MB, JPG/PNG/PDF |
+| report-evidence | Publik | 5 MB, JPG/PNG/WebP |
+| transfer-proofs | Privat | 5 MB, JPG/PNG/PDF |
 
-`--no-verify-jwt` aman karena `create-donation` memeriksa sesi sendiri, dan `midtrans-notification` memeriksa signature.
+Jika bucket sudah ada, periksa pengaturannya karena migrasi tidak menimpa bucket yang ada. Bukti terpublikasi dilindungi dari penghapusan oleh cleanup aplikasi.
 
-## Langkah 4 — Package Flutter
+Setelah migrasi selesai, jalankan `supabase/verify_money_backend.sql` di SQL Editor. Semua nilai `ready` dan `admin_ready` harus true. UPDATE role admin saja tidak mengatasi fungsi/kolom yang hilang. Bila objek sudah terverifikasi namun API masih memakai schema cache lama, jalankan `notify pgrst, 'reload schema';` lalu muat ulang aplikasi. Uji pemanggilan daftar dan riwayat melalui aplikasi dengan sesi login; SQL Editor saja tidak membuktikan grant/RLS sesi pengguna benar.
 
-Di `pubspec.yaml` (sudah ditambahkan):
-```yaml
-  url_launcher: ^6.3.1
-  file_picker: ^13.4.1
+Pada aplikasi, backend yang belum siap menampilkan pesan konfigurasi tanpa tombol Coba lagi. Gangguan jaringan tetap menyediakan Coba lagi. Tampilan kosong hanya digunakan setelah permintaan berhasil tanpa hasil. Halaman Tinjau Pengajuan menjelaskan tahap berikutnya; status menunggu verifikasi baru berlaku setelah server mengonfirmasi pengiriman.
+
+## 2. Edge Functions melalui Dashboard
+
+Jalankan dari folder proyek untuk membuat file tunggal siap tempel (Deno diperlukan):
+
+```powershell
+deno bundle --external npm:@supabase/supabase-js@2 supabase/functions/create-donation/index.ts -o build/supabase-dashboard/create-donation.js
+deno bundle --external npm:@supabase/supabase-js@2 supabase/functions/sync-donation-status/index.ts -o build/supabase-dashboard/sync-donation-status.js
+deno bundle --external npm:@supabase/supabase-js@2 supabase/functions/midtrans-notification/index.ts -o build/supabase-dashboard/midtrans-notification.js
 ```
-Lalu:
-```bash
+
+Ketiga file di `build/supabase-dashboard/` dibuat dari source dan tidak perlu di-commit. Untuk setiap nama fungsi di atas, buka **Edge Functions → Deploy a new function → Via Editor**, tempel file JavaScript yang sesuai ke `index.ts`, gunakan nama fungsi persis, lalu deploy. Nonaktifkan **Verify JWT** untuk ketiganya: dua fungsi aplikasi memeriksa JWT melalui `auth.getUser()`, webhook memeriksa signature dan API status Midtrans.
+
+Di **Edge Functions → Secrets**, isi:
+
+- `MIDTRANS_SERVER_KEY`: Server Key **sandbox**, dari dashboard Midtrans.
+- `MIDTRANS_IS_PRODUCTION`: `false`.
+- Bila kunci bawaan environment tidak tersedia: `ITSBISA_PUBLISHABLE_KEY` dan `ITSBISA_SECRET_KEY` dari pengaturan API proyek Supabase. Kunci secret/service role hanya untuk Edge Functions.
+
+Jangan menaruh secret atau password di Flutter, SQL, commit, atau chat.
+
+Alternatif jika CLI sudah login:
+
+```powershell
+npx supabase functions deploy create-donation --project-ref qiapjprevekcaedrvqfk --no-verify-jwt
+npx supabase functions deploy sync-donation-status --project-ref qiapjprevekcaedrvqfk --no-verify-jwt
+npx supabase functions deploy midtrans-notification --project-ref qiapjprevekcaedrvqfk --no-verify-jwt
+```
+
+## 3. Midtrans dan penutupan otomatis
+
+Di Midtrans Sandbox → pengaturan Payment Notification URL, gunakan:
+
+`https://qiapjprevekcaedrvqfk.supabase.co/functions/v1/midtrans-notification`
+
+Aktifkan extension `pg_cron` di Supabase, lalu jalankan terpisah di SQL Editor:
+
+```sql
+select cron.schedule('itsbisa-close-campaigns', '*/15 * * * *', $$select public.close_due_campaigns();$$);
+select jobid, jobname, schedule, command from cron.job;
+```
+
+Pastikan hanya satu job penutupan yang aktif. Nama job yang sama memperbarui jadwal tersebut; periksa juga job lama dengan nama lain. Untuk uji tenggat tanpa menunggu cron: `select public.close_due_campaigns();`.
+
+Pilih akun terdaftar sebagai admin melalui SQL Editor (ganti email contoh):
+
+```sql
+update public.profiles set role='admin'
+where id=(select id from auth.users where email='admin-anda@student.its.ac.id');
+```
+
+## 4. Perilaku dan pemulihan
+
+- Transaksi baru hanya pada kampanye `money` aktif sebelum tenggat. Nominal Rp5.000–Rp100.000.000 tanpa desimal.
+- Checkout memakai UUID `request_id`. Retry mempertahankan pesanan dan payload yang sama, termasuk setelah aplikasi dibuka ulang melalui **Riwayat → Detail → Pulihkan Checkout**.
+- Timeout pembuatan Snap bersifat ambigu: pesanan dipertahankan dan tidak otomatis ditandai gagal. Jika Midtrans menerima pesanan tetapi respons token hilang, pemulihan URL memerlukan pemeriksaan pengelola di Midtrans; jangan membuat pesanan pengganti atau membersihkan claim tanpa memastikan pesanan lama tidak bisa dibayar.
+- Waktu kedaluwarsa lokal hanya menonaktifkan lanjut bayar. Status resmi diambil server; HTTP 404 Core API dapat terjadi sebelum pengguna memilih metode pembayaran dan tidak berarti transaksi gagal.
+- Pencairan diblokir selama ada pembayaran tertunda, termasuk checkout yang belum dapat direkonsiliasi. Periksa setiap `order_id` di Midtrans; jangan memaksa status kedaluwarsa hanya berdasarkan jam lokal.
+- Settlement duplikat tidak menggandakan saldo. Pembayaran lama yang berhasil setelah kampanye ditutup tetap dihitung. Saldo diperiksa lagi saat konfirmasi pencairan.
+- Refund parsial, status tak dikenal, atau refund setelah dana dicairkan menandai `payment_transactions.needs_review`. Saldo tidak otomatis dikurangi secara penuh. Pengelola harus memeriksa payload dan riwayat Midtrans sebelum memperbaiki data; pencairan baru diblokir selama tanda pemeriksaan belum diselesaikan. UI pengelolaan refund belum termasuk cakupan ini.
+- Draf yang tertinggal dapat dibatalkan melalui Kampanye Saya → Kelola → Batalkan Draf. Data pengajuan yang sudah terkirim tidak dibersihkan karena respons jaringan hilang.
+- Publikasi laporan hanya setelah pencairan, maksimal enam gambar, sekali per kampanye. Ringkasan menggunakan nominal transfer aktual.
+
+## 5. Pengujian sebelum merge
+
+```powershell
 flutter pub get
-```
-`android/app/src/main/AndroidManifest.xml` sudah ditambah izin `INTERNET` dan `<queries>` untuk membuka halaman Midtrans.
-
-> file_picker v13 memakai `FilePicker.pickFile()`. Kalau tim memakai versi lama (v8–v12), ubah **hanya** `lib/services/file_pick_service.dart` (contoh kode lama ada di komentar file itu).
-
-## Langkah 5 — Urutan membuat / menyalin file Dart
-
-Tampilan mengikuti frame Figma **S02–S08 Canonical UI** (daftar lengkap di `DESIGN.md` bagian 5).
-Ikuti urutan ini supaya setiap file sudah punya dependensinya. **Baru** = file baru, **Ubah** = file lama yang diganti.
-
-| # | File | Status | Isi |
-|---|---|---|---|
-| 1 | `lib/utils/parse.dart` | Baru | Baca angka/tanggal dari JSON Supabase |
-| 2 | `lib/utils/formatters.dart` | Ubah | + format tanggal, `parseRupiah`, input pemisah ribuan |
-| 3 | `lib/theme/app_colors.dart` | Ubah | Warna Figma (BiruMuda #0CC0D9) + warna status |
-| 4 | `lib/models/campaign.dart` | Ubah | Model dari RPC `get_campaigns`, status kampanye |
-| 5 | `lib/models/campaign_extras.dart` | Baru | Kategori, donatur, kabar, laporan, pencairan, review, rekening |
-| 6 | `lib/models/donation.dart` | Baru | Donasi + transaksi untuk Riwayat |
-| 7 | `lib/services/supabase_errors.dart` | Baru | Pesan error yang ramah |
-| 8 | `lib/services/file_pick_service.dart` | Baru | Pilih foto/dokumen |
-| 9 | `lib/services/storage_service.dart` | Baru | Upload ke bucket Storage |
-| 10 | `lib/services/campaign_service.dart` | Baru | Daftar, detail, ajukan, pencairan, laporan |
-| 11 | `lib/services/donation_service.dart` | Baru | Donasi, buka Midtrans, cek status, riwayat |
-| 12 | `lib/services/admin_service.dart` | Baru | Verifikasi kampanye & proses pencairan |
-| 13 | `lib/widgets/its_ui.dart` | Baru | Komponen Canonical UI (halaman, kartu, upload) |
-| 14 | `lib/widgets/campaign_cover.dart`, `status_chip.dart`, `async_states.dart` | Baru | Foto sampul, label status, error/kosong |
-| 15 | `lib/widgets/payout_sheet.dart`, `amount_sheet.dart` | Baru | Isi rekening; sheet "Tambahkan donasi" |
-| 16 | `lib/widgets/campaign_card.dart` | Ubah | Pakai foto sampul asli |
-| 17 | `lib/screens/donasi/donasi_page.dart` | Ubah | S02.02 / S02.03 |
-| 18 | `lib/screens/campaign/campaign_detail_page.dart` | Ubah | Detail + kartu Kelola Kampanye |
-| 19 | `lib/screens/campaign/payment_status_page.dart` | Baru | S05.04 |
-| 20 | `lib/screens/campaign/donation_form_page.dart` | Ubah | S05.01 |
-| 21 | `lib/screens/campaign/donation_success_page.dart` | Baru | 101:5873 |
-| 22 | `lib/screens/riwayat/riwayat_page.dart` | Ubah | S05.06 |
-| 23 | `lib/screens/riwayat/donation_detail_page.dart` | Baru | S05.07 |
-| 24 | `lib/screens/campaign/create_campaign_type_page.dart` | Baru | S03.01 |
-| 25 | `lib/screens/campaign/submit_campaign_page.dart` | Ubah | S03.02 |
-| 26 | `lib/screens/campaign/submit_review_page.dart` | Baru | S03.06 |
-| 27 | `lib/screens/campaign/my_campaigns_page.dart` | Baru | S03.08 |
-| 28 | `lib/screens/campaign/manage_campaign_page.dart` | Baru | S03.09 + S07.04 |
-| 29 | `lib/screens/campaign/disbursement_page.dart` | Baru | S08.01 / S08.02 |
-| 30 | `lib/screens/campaign/fund_report_page.dart`, `fund_report_preview_page.dart` | Baru | S08.06 / S08.07 |
-| 31 | `lib/screens/admin/admin_page.dart` | Baru | S04.01, S04.02, S08.03 |
-| 32 | `lib/screens/admin/admin_review_page.dart`, `admin_decision_page.dart` | Baru | S04.03 / S04.05 |
-| 33 | `lib/screens/admin/admin_disbursement_review_page.dart` | Baru | S08.04 |
-| 34 | `lib/routes/app_routes.dart` | Ubah | Semua rute baru |
-| 35 | `lib/screens/home/home_page.dart`, `main_shell.dart`, `profil/profil_page.dart` | Ubah | Data Supabase, pencarian, menu Panel Admin |
-| 36 | `lib/data/dummy_campaigns.dart` | **Hapus** | Tidak dipakai lagi |
-
-Setelah semua file masuk:
-```bash
-dart format lib
-flutter analyze
-flutter run
+flutter analyze --no-pub
+flutter test --no-pub
+flutter build apk --debug --no-pub
+deno check supabase/functions/create-donation/index.ts supabase/functions/sync-donation-status/index.ts supabase/functions/midtrans-notification/index.ts
+deno test --allow-env supabase/functions/payment_test.ts
 ```
 
-## Langkah 6 — Uji alur dari awal sampai akhir
+Uji SQL terisolasi dengan tabel, constraint, policy, dan trigger dari dump v2:
 
-Siapkan 3 akun email ITS: **Penggalang**, **Donatur**, **Admin** (Langkah 1.4).
+```powershell
+npm.cmd install --prefix .cache/sql-validation --no-save --package-lock=false @electric-sql/pglite
+node tool/test_v2_migration.mjs 'C:\lokasi\dump-postgres-202611211733-v2.sql'
+```
 
-1. **Penggalang**: Home → Galang Dana → Pilih Bantuan Dana → isi Informasi Kampanye (termasuk rekening & dokumen) → Tinjau Pengajuan → Kirim.
-   Otomatis terbuka Kampanye Saya dengan status *Menunggu Verifikasi*.
-2. **Admin**: Profil → Panel Admin → Lihat Pengajuan → Tinjau → Lihat Dokumen → Setujui Kampanye → Simpan Keputusan.
-3. **Donatur**: kampanye muncul di Home/Donasi → Detail → Donasi → pilih nominal → Lanjutkan Pembayaran → Buka Pembayaran.
-   Di halaman Midtrans pilih misalnya **BCA Virtual Account**, salin nomor VA, lalu bayar lewat simulator <https://simulator.sandbox.midtrans.com>.
-   Kembali ke aplikasi: halaman berubah ke **Donasi Berhasil**, perolehan kampanye bertambah.
-   Coba juga tutup halaman pembayaran tanpa membayar → Riwayat → Lihat Detail Donasi → **Lanjutkan Bayar**.
-4. Kampanye **Selesai** saat target tercapai (langsung) atau tenggat lewat (pg_cron tiap 15 menit; untuk uji cepat jalankan `select public.close_campaigns();`).
-5. **Penggalang**: Riwayat → Lihat Kampanye Saya → Kelola Kampanye → Ajukan Pencairan → Kirim Pengajuan Pencairan.
-6. **Admin**: Panel Admin → Lihat Pencairan → Periksa → coba **Minta Perbaikan**; setelah penggalang Kirim Ulang → unggah bukti transfer → **Konfirmasi Dana Dicairkan**. Status kampanye: *Dana Dicairkan*.
-7. **Penggalang**: Kelola Kampanye → Buat Laporan → isi + bukti → Tinjau Laporan → Publikasikan Laporan. Status: *Dilaporkan*; laporan tampil di detail untuk semua pengguna.
+Harness memakai PostgreSQL WASM dengan stub layanan Auth dan Storage; ini menguji logika SQL/RLS, bukan layanan Storage HTTP, jaringan Midtrans, scheduler aktual, atau konkurensi antar koneksi.
 
-## Catatan
+Siapkan tiga akun ITS terverifikasi untuk uji Android:
 
-- **Aturan bisnis ada di database**, bukan hanya di aplikasi: minimal Rp5.000, hanya akun ITS terverifikasi, donasi hanya ke kampanye aktif, perolehan hanya bertambah dari notifikasi settlement yang sah, pencairan ditolak jika masih ada pembayaran tertunda.
-- **Mendesak** = ditandai admin (`is_urgent`) atau kampanye aktif dengan tenggat ≤ 7 hari.
-- `test/widget_test.dart` bawaan template masih menguji "Counter" dan tidak relevan; hapus atau ganti sebelum menjalankan `flutter test`.
-- Tampilan mengikuti frame Figma S02–S08 (Canonical UI). Pilihan Barang di S03.01 ditampilkan tetapi dinonaktifkan; Kelola Kabar Terbaru (S07.01–S07.02) belum dibuat.
+1. Penggalang mengisi nama/rekening, mengajukan kampanye diri sendiri dan atas nama orang lain dengan consent.
+2. Admin mencoba penolakan beralasan dan persetujuan. Hanya kampanye disetujui muncul dalam daftar dana.
+3. Donatur membayar melalui simulator Midtrans, kembali ke aplikasi, lalu memeriksa status dan saldo. Uji juga pending, lanjut bayar, pembatalan, dan kedaluwarsa.
+4. Uji penutupan karena target dan tenggat; kampanye selesai menolak transaksi baru tetapi tetap menerima konfirmasi pembayaran lama.
+5. Penggalang meminta pencairan, admin meminta perbaikan, penggalang mengubah rekening dan kirim ulang, admin mengunggah bukti simulasi.
+6. Penggalang menerbitkan laporan dan donatur melihat bukti pada detail. Coba akses halaman pemilik/admin dari akun lain dan pastikan ditolak.
+
+Catat hasil sebenarnya di PR. Jangan nyatakan siap merge sebelum backend diterapkan dan uji Android/Midtrans lengkap lulus. Akun dan password uji tidak boleh dicantumkan dalam bukti pengujian.
+
+## 6. Pemulihan penerapan
+
+Jika penerapan gagal, transaksi SQL mengembalikan perubahan secara atomik. Jika backend sudah berhasil diterapkan tetapi aplikasi bermasalah, jalankan kembali versi aplikasi sebelumnya dan hentikan sementara job baru bila perlu. Jangan menghapus kolom, transaksi, bukti, atau tabel barang untuk rollback; migrasi ini bersifat tambahan. Bila Edge Function bermasalah, deploy kembali versi fungsi sebelumnya dan periksa transaksi pending sebelum mencoba pembayaran baru.
+
+Fitur susulan: donasi barang, koleksi lencana, CRUD kabar, UI notifikasi, profil lengkap, serta pengelolaan pengguna/kategori dan statistik admin.

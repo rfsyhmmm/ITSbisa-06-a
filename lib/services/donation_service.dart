@@ -9,6 +9,7 @@ class DonationService {
   DonationService._();
 
   static const minAmount = 5000;
+  static const maxAmount = 100000000;
 
   static SupabaseClient get _db => Supabase.instance.client;
 
@@ -16,17 +17,19 @@ class DonationService {
   /// Edge Function memanggil RPC create_donation lalu Midtrans Snap.
   static Future<DonationCheckout> createDonation({
     required String campaignId,
+    required String requestId,
     required int amount,
     required bool isAnonymous,
     String? message,
   }) async {
-    if (amount < minAmount) {
-      throw const ItsbisaException('Nominal donasi minimal Rp5.000');
+    if (amount < minAmount || amount > maxAmount) {
+      throw const ItsbisaException('Nominal donasi Rp5.000–Rp100.000.000');
     }
     final res = await _db.functions.invoke(
       'create-donation',
       body: {
         'campaign_id': campaignId,
+        'request_id': requestId,
         'amount': amount,
         'is_anonymous': isAnonymous,
         'message': (message ?? '').trim().isEmpty ? null : message!.trim(),
@@ -53,8 +56,19 @@ class DonationService {
       Uri.parse(redirectUrl),
       mode: LaunchMode.inAppBrowserView,
     );
-    if (!ok)
+    if (!ok) {
       throw const ItsbisaException('Halaman pembayaran tidak dapat dibuka');
+    }
+  }
+
+  static Future<void> syncStatus({
+    String? donationId,
+    String? campaignId,
+  }) async {
+    await _db.functions.invoke(
+      'sync-donation-status',
+      body: {'donation_id': ?donationId, 'campaign_id': ?campaignId},
+    );
   }
 
   /// Status donasi terbaru (pending, paid, failed, expired, refunded).
@@ -91,7 +105,7 @@ class DonationService {
 
   // Kolom payment_transactions dibatasi grant: jangan pakai `*` untuk tabel itu.
   static const _select =
-      'id, campaign_id, amount, status, is_anonymous, message, paid_at, created_at, '
+      'id, request_id, campaign_id, amount, status, is_anonymous, message, paid_at, created_at, '
       'campaigns(title, cover_image_url), '
       'payment_transactions(order_id, payment_type, status, redirect_url, expiry_time)';
 }

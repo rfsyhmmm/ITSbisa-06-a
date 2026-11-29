@@ -23,7 +23,7 @@ class AuthGate extends StatelessWidget {
       builder: (context, snapshot) {
         final user = auth.currentSession?.user;
         if (user == null) return const AuthPage();
-        return const MainShell();
+        return MainShell(key: ValueKey(user.id));
       },
     );
   }

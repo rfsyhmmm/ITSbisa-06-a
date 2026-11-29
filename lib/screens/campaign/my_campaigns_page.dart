@@ -52,8 +52,9 @@ class _MyCampaignsPageState extends State<MyCampaignsPage> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError)
+            if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _refresh);
+            }
             final items = snap.data!;
             if (items.isEmpty) {
               return const InfoCard(

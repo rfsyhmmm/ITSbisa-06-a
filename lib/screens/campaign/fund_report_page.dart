@@ -4,6 +4,8 @@ import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/campaign/fund_report_preview_page.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
+import 'package:itsbisa/services/campaign_service.dart';
+import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
@@ -29,6 +31,31 @@ class _FundReportPageState extends State<FundReportPage> {
     text: formatThousands(widget.campaign.collectedAmount),
   );
   final List<PickedFile> _evidence = [];
+  int? _disbursedAmount;
+  Object? _loadError;
+  @override
+  void initState() {
+    super.initState();
+    _loadAmount();
+  }
+
+  Future<void> _loadAmount() async {
+    try {
+      final d = await CampaignService.fetchDisbursement(widget.campaign.id);
+      if (d == null || d.status != 'paid') {
+        throw const ItsbisaException('Dana belum dicairkan');
+      }
+      if (mounted) {
+        setState(() {
+          _disbursedAmount = d.amount;
+          _loadError = null;
+          _total.text = formatThousands(d.amount);
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _loadError = e);
+    }
+  }
 
   @override
   void dispose() {
@@ -46,8 +73,9 @@ class _FundReportPageState extends State<FundReportPage> {
       final file = await FilePickService.pickImage();
       if (file != null && mounted) setState(() => _evidence.add(file));
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
@@ -62,6 +90,7 @@ class _FundReportPageState extends State<FundReportPage> {
       AppRoutes.fundReportPreview,
       arguments: ReportDraft(
         campaign: widget.campaign,
+        disbursedAmount: _disbursedAmount!,
         description: _description.text.trim(),
         totalUsed: parseRupiah(_total.text),
         evidence: List.of(_evidence),
@@ -77,13 +106,20 @@ class _FundReportPageState extends State<FundReportPage> {
       key: _formKey,
       child: ItsPage(
         title: 'Laporan Penggunaan Dana',
-        bottom: PrimaryButton(label: 'Tinjau Laporan', onPressed: _review),
+        bottom: PrimaryButton(
+          label: 'Tinjau Laporan',
+          onPressed: _disbursedAmount == null ? null : _review,
+        ),
         children: [
+          if (_loadError != null)
+            ErrorRetry(error: _loadError!, onRetry: _loadAmount),
           InfoCard(
             overline: 'Dana dicairkan',
             title: c.title,
             children: [
-              CardText('Dana dicairkan: ${formatRupiah(c.collectedAmount)}'),
+              CardText(
+                'Dana dicairkan: ${formatRupiah(_disbursedAmount ?? 0)}',
+              ),
             ],
           ),
           InfoCard(

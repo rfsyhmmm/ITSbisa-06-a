@@ -36,6 +36,7 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
   bool _sending = false;
 
   Future<void> _send() async {
+    if (_sending) return;
     setState(() => _sending = true);
     try {
       await CampaignService.submitCampaign(widget.args.draft);
@@ -104,7 +105,7 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
           ],
         ),
         const InfoCard(
-          title: 'Menunggu verifikasi admin',
+          title: 'Setelah pengajuan dikirim',
           titleColor: AppColors.navy,
           children: [
             CardText(

@@ -11,13 +11,20 @@ import 'package:itsbisa/widgets/section_header.dart';
 
 /// Home sesuai Figma. Data kampanye dari Supabase (RPC get_campaigns).
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.onOpenDonasiTab, this.onSearch});
+  const HomePage({
+    super.key,
+    required this.onOpenDonasiTab,
+    this.onSearch,
+    this.active = true,
+  });
 
   /// Dipanggil untuk pindah ke tab Donasi (dari "Lihat semua").
   final VoidCallback onOpenDonasiTab;
 
   /// Dipanggil saat pengguna mencari dari kolom pencarian Home.
   final void Function(String query)? onSearch;
+
+  final bool active;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -46,6 +53,14 @@ class _HomePageState extends State<HomePage> {
       arguments: campaign,
     );
     if (mounted) _refresh(); // perolehan bisa berubah setelah berdonasi
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _refresh();
+    }
   }
 
   @override
@@ -110,14 +125,15 @@ class _HomePageState extends State<HomePage> {
                     child: ErrorRetry(error: snap.error!, onRetry: _refresh),
                   ),
 
-                const SectionHeader(title: 'Kampanye Mendesak'),
-                _HorizontalCampaigns(
-                  campaigns: urgent,
-                  loading: loading,
-                  emptyText: 'Belum ada kampanye mendesak.',
-                  onTap: _openDetail,
-                ),
-
+                if (!snap.hasError) ...[
+                  const SectionHeader(title: 'Kampanye Mendesak'),
+                  _HorizontalCampaigns(
+                    campaigns: urgent,
+                    loading: loading,
+                    emptyText: 'Belum ada kampanye mendesak.',
+                    onTap: _openDetail,
+                  ),
+                ],
                 SectionHeader(
                   title: 'Bersama pasti bisa!',
                   onSeeAll: onOpenDonasiTab,
@@ -152,17 +168,19 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
 
-                SectionHeader(
-                  title: 'Kampanye Aktif',
-                  onSeeAll: onOpenDonasiTab,
-                ),
-                _HorizontalCampaigns(
-                  campaigns: active,
-                  loading: loading,
-                  emptyText: 'Belum ada kampanye aktif.',
-                  onTap: _openDetail,
-                  showDonate: true,
-                ),
+                if (!snap.hasError) ...[
+                  SectionHeader(
+                    title: 'Kampanye Aktif',
+                    onSeeAll: onOpenDonasiTab,
+                  ),
+                  _HorizontalCampaigns(
+                    campaigns: active,
+                    loading: loading,
+                    emptyText: 'Belum ada kampanye aktif.',
+                    onTap: _openDetail,
+                    showDonate: true,
+                  ),
+                ],
                 const SizedBox(height: 24),
               ],
             );
@@ -214,7 +232,7 @@ class _HorizontalCampaigns extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: campaigns.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final c = campaigns[i];
           return CampaignCard(

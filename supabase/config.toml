@@ -1,5 +1,8 @@
 project_id = "itsbisa"
 
+[functions.sync-donation-status]
+verify_jwt = false
+
 # Potongan konfigurasi untuk Supabase CLI.
 # Jika folder supabase/ sudah punya config.toml (hasil `supabase init`),
 # cukup salin dua blok [functions.*] di bawah ke file tersebut.

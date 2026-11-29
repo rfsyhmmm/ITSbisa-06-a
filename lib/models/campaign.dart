@@ -44,8 +44,11 @@ class Campaign {
     this.status = CampaignStatus.active,
     this.createdAt,
     this.donorCount = 0,
+    this.campaignType = 'money',
   });
 
+  final String campaignType;
+  bool get isMoney => campaignType == 'money';
   final String id;
   final String title;
   final String organizer; // nama penggalang (profiles.full_name)
@@ -70,6 +73,7 @@ class Campaign {
     final status = (m['status'] ?? CampaignStatus.active) as String;
     return Campaign(
       id: m['id'] as String,
+      campaignType: (m['campaign_type'] ?? 'money') as String,
       title: (m['title'] ?? '') as String,
       organizer: (m['owner_name'] ?? 'Penggalang ITS') as String,
       category: (m['category_name'] ?? '') as String,
@@ -98,7 +102,7 @@ class Campaign {
     if (deadline == null) return 0;
     final diff = deadline.difference(DateTime.now());
     if (diff.isNegative) return 0;
-    return (diff.inHours / 24).ceil();
+    return (diff.inSeconds / Duration.secondsPerDay).ceil();
   }
 
   /// Nilai 0.0 sampai 1.0 untuk progress bar.
@@ -111,7 +115,9 @@ class Campaign {
 
   /// Kampanye menerima donasi hanya saat aktif dan tenggat belum lewat.
   bool get acceptsDonation =>
-      isActive && (deadline == null || deadline!.isAfter(DateTime.now()));
+      isMoney &&
+      isActive &&
+      (deadline == null || deadline!.isAfter(DateTime.now()));
 
   String get statusLabel => CampaignStatus.label(status);
 }

@@ -7,6 +7,7 @@ import 'package:itsbisa/screens/campaign/payment_status_page.dart';
 import 'package:itsbisa/screens/riwayat/riwayat_page.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/donation_service.dart';
+import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
@@ -24,11 +25,39 @@ class DonationDetailPage extends StatefulWidget {
 }
 
 class _DonationDetailPageState extends State<DonationDetailPage> {
+  bool _recovering = false;
+  Future<void> _recoverCheckout(Donation d) async {
+    if (_recovering) return;
+    setState(() => _recovering = true);
+    try {
+      await DonationService.createDonation(
+        campaignId: d.campaignId,
+        requestId: d.requestId!,
+        amount: d.amount,
+        isAnonymous: d.isAnonymous,
+        message: d.message,
+      );
+      if (mounted) await _refresh();
+    } catch (e) {
+      if (mounted) showSnack(context, friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _recovering = false);
+    }
+  }
+
   late Future<Donation> _future = DonationService.fetchDonation(
     widget.donationId,
   );
 
   Future<void> _refresh() async {
+    try {
+      await DonationService.syncStatus(donationId: widget.donationId);
+    } catch (e) {
+      if (mounted) {
+        showSnack(context, 'Status pembayaran belum dapat diperiksa.');
+      }
+    }
+    if (!mounted) return;
     setState(() => _future = DonationService.fetchDonation(widget.donationId));
     await _future;
   }
@@ -88,6 +117,23 @@ class _DonationDetailPageState extends State<DonationDetailPage> {
                 )
               : null,
           children: [
+            if (d.isPending)
+              InfoCard(
+                title: 'Periksa transaksi',
+                children: [
+                  CardButton(
+                    label: 'Cek Status Pembayaran',
+                    onPressed: _refresh,
+                  ),
+                  if ((d.redirectUrl ?? '').isEmpty && d.requestId != null)
+                    CardButton(
+                      label: _recovering
+                          ? 'Memeriksa checkout…'
+                          : 'Pulihkan Checkout',
+                      onPressed: _recovering ? null : () => _recoverCheckout(d),
+                    ),
+                ],
+              ),
             InfoCard(
               overline: d.statusLabel,
               overlineColor: d.isPaid

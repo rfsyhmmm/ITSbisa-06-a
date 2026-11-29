@@ -5,6 +5,7 @@ import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
+import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
@@ -238,6 +239,46 @@ class _ManageCampaignPageState extends State<ManageCampaignPage> {
               const CardText(
                 'Donatur dapat membaca laporan melalui halaman kampanye.',
                 muted: true,
+              ),
+            ],
+          ),
+        ];
+      case CampaignStatus.draft:
+        return [
+          InfoCard(
+            title: 'Draf belum terkirim',
+            children: [
+              const CardText('Batalkan draf ini untuk mengisi pengajuan baru.'),
+              CardButton(
+                label: 'Batalkan Draf',
+                onPressed: () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('Batalkan draf?'),
+                      content: const Text(
+                        'Data draf dan dokumen akan dihapus.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Kembali'),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('Batalkan Draf'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirmed != true || !mounted) return;
+                  try {
+                    await CampaignService.cancelDraft(c.id);
+                    if (mounted) Navigator.pop(context, true);
+                  } catch (e) {
+                    if (mounted) showSnack(context, friendlyError(e));
+                  }
+                },
               ),
             ],
           ),

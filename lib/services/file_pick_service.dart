@@ -34,6 +34,8 @@ class FilePickService {
   /// Pilih gambar (sampul kampanye, bukti laporan).
   static Future<PickedFile?> pickImage() => _pick(imageExtensions);
 
+  static Future<PickedFile?> pickTransferProof() => _pick(documentExtensions);
+
   /// Pilih dokumen pendukung (gambar atau PDF).
   static Future<PickedFile?> pickDocument() =>
       _pick(documentExtensions, maxSize: 10 * 1024 * 1024);

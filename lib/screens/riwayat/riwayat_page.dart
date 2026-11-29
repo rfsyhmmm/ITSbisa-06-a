@@ -9,7 +9,9 @@ import 'package:itsbisa/utils/formatters.dart';
 
 /// Tab Riwayat = Figma S05.06 "Riwayat" (F08): aktivitas donasi + pintu ke Kampanye Saya.
 class RiwayatPage extends StatefulWidget {
-  const RiwayatPage({super.key});
+  const RiwayatPage({super.key, this.active = true});
+
+  final bool active;
 
   @override
   State<RiwayatPage> createState() => _RiwayatPageState();
@@ -26,6 +28,14 @@ class _RiwayatPageState extends State<RiwayatPage> {
   Future<void> _push(String route, [Object? args]) async {
     await Navigator.pushNamed(context, route, arguments: args);
     if (mounted) _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant RiwayatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      _refresh();
+    }
   }
 
   @override
@@ -47,8 +57,9 @@ class _RiwayatPageState extends State<RiwayatPage> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError)
+            if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _refresh);
+            }
             final items = snap.data!;
             if (items.isEmpty) {
               return const InfoCard(
@@ -102,8 +113,9 @@ class _RiwayatPageState extends State<RiwayatPage> {
 /// "ITSB-8873e74f-78ad-..." -> "ITSB-8873E74F" (referensi singkat yang mudah dibaca).
 String shortRef(String orderId) {
   final parts = orderId.split('-');
-  if (parts.length >= 2 && parts.first == 'ITSB')
+  if (parts.length >= 2 && parts.first == 'ITSB') {
     return 'ITSB-${parts[1].toUpperCase()}';
+  }
   return orderId.length > 13
       ? orderId.substring(0, 13).toUpperCase()
       : orderId.toUpperCase();

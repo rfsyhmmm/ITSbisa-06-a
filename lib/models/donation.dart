@@ -18,9 +18,11 @@ class Donation {
     this.redirectUrl,
     this.expiryTime,
     this.campaignCoverUrl,
+    this.requestId,
   });
 
   final String id;
+  final String? requestId;
   final String campaignId;
   final String campaignTitle;
   final int amount;
@@ -42,11 +44,17 @@ class Donation {
   /// Pembayaran tertunda bisa dilanjutkan selama belum kedaluwarsa (F08).
   bool get canResumePayment =>
       isPending &&
+      expiryTime != null &&
       (redirectUrl ?? '').isNotEmpty &&
       (expiryTime == null || expiryTime!.isAfter(DateTime.now()));
 
   String get statusLabel => switch (status) {
-    'pending' => canResumePayment ? 'Menunggu pembayaran' : 'Kedaluwarsa',
+    'pending' =>
+      expiryTime != null && !expiryTime!.isAfter(DateTime.now())
+          ? 'Menunggu konfirmasi kedaluwarsa'
+          : ((redirectUrl ?? '').isEmpty
+                ? 'Checkout perlu diperiksa'
+                : 'Menunggu pembayaran'),
     'paid' => 'Berhasil',
     'failed' => 'Gagal',
     'expired' => 'Kedaluwarsa',
@@ -59,6 +67,7 @@ class Donation {
     final payment = asSingle(m['payment_transactions']);
     return Donation(
       id: m['id'] as String,
+      requestId: m['request_id'] as String?,
       campaignId: m['campaign_id'] as String,
       campaignTitle: (campaign?['title'] ?? 'Kampanye') as String,
       campaignCoverUrl: campaign?['cover_image_url'] as String?,

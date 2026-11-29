@@ -34,7 +34,7 @@ class CampaignCover extends StatelessWidget {
             height: height,
             width: double.infinity,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => placeholder,
+            errorBuilder: (_, _, _) => placeholder,
             loadingBuilder: (context, child, progress) => progress == null
                 ? child
                 : Container(height: height, color: AppColors.primaryLight),

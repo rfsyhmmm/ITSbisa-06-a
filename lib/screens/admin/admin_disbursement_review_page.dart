@@ -34,15 +34,17 @@ class _AdminDisbursementReviewPageState
 
   Future<void> _pickProof() async {
     try {
-      final file = await FilePickService.pickDocument();
+      final file = await FilePickService.pickTransferProof();
       if (file != null && mounted) setState(() => _proof = file);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
   Future<void> _run(Future<void> Function() action, String done) async {
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await action();

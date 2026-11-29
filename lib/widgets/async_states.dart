@@ -25,8 +25,13 @@ class ErrorRetry extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(friendlyError(error), textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Coba lagi')),
+            if (!isBackendUnavailable(error)) ...[
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: onRetry,
+                child: const Text('Coba lagi'),
+              ),
+            ],
           ],
         ),
       ),

@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:itsbisa/services/file_pick_service.dart';
 
@@ -18,13 +19,13 @@ class StorageService {
   static SupabaseStorageClient get _storage => Supabase.instance.client.storage;
 
   /// Mengunggah berkas dan mengembalikan path di dalam bucket.
-  /// [folder] contoh: '<uid>/<campaignId>'. Nama file dibuat unik.
+  /// [folder] contoh: `uid/campaignId`. Nama file dibuat unik.
   static Future<String> upload(
     String bucket,
     String folder,
     PickedFile file,
   ) async {
-    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final stamp = const Uuid().v4();
     final safeExt = file.extension.isEmpty ? 'bin' : file.extension;
     final path = '$folder/$stamp.$safeExt';
     await _storage

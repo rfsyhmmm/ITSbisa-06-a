@@ -6,6 +6,8 @@ import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/utils/parse.dart';
+import 'package:itsbisa/services/donation_service.dart';
+import 'package:uuid/uuid.dart';
 
 /// Data yang diisi penggalang di form Galang Dana (F05).
 class CampaignDraft {
@@ -25,6 +27,7 @@ class CampaignDraft {
     this.consent,
   });
 
+  final String id = const Uuid().v4();
   final String categoryId;
   final String title;
   final String story;
@@ -47,8 +50,9 @@ class CampaignService {
   static SupabaseClient get _db => Supabase.instance.client;
   static String get _uid {
     final id = _db.auth.currentUser?.id;
-    if (id == null)
+    if (id == null) {
       throw const ItsbisaException('Silakan masuk terlebih dahulu');
+    }
     return id;
   }
 
@@ -72,7 +76,7 @@ class CampaignService {
     int offset = 0,
   }) async {
     final rows = await _db.rpc(
-      'get_campaigns',
+      'get_money_campaigns',
       params: {
         'p_search': search,
         'p_category_id': categoryId,
@@ -88,7 +92,7 @@ class CampaignService {
   /// Kampanye milik pengguna (semua status), untuk Riwayat > Kampanye Saya (F08).
   static Future<List<Campaign>> fetchMyCampaigns() async {
     final rows = await _db.rpc(
-      'get_campaigns',
+      'get_money_campaigns',
       params: {'p_owner_only': true, 'p_limit': 100},
     );
     return _toCampaigns(rows);
@@ -96,7 +100,7 @@ class CampaignService {
 
   static Future<Campaign?> fetchCampaign(String id) async {
     final rows = await _db.rpc(
-      'get_campaigns',
+      'get_money_campaigns',
       params: {'p_campaign_id': id, 'p_limit': 1},
     );
     final list = _toCampaigns(rows);
@@ -208,7 +212,21 @@ class CampaignService {
     final uid = _uid;
     final uploaded = <({String bucket, String path})>[];
     String? campaignId;
+    var submitStarted = false;
 
+    if (d.documents.isEmpty || (!d.isSelf && d.consent == null)) {
+      throw const ItsbisaException('Lengkapi dokumen dan persetujuan penerima');
+    }
+    if (!(await fetchMyProfile()).isComplete) {
+      throw const ItsbisaException('Lengkapi rekening terlebih dahulu');
+    }
+    final previous = await fetchCampaign(d.id);
+    if (previous != null) {
+      if (previous.status != CampaignStatus.draft) return previous.id;
+      throw const ItsbisaException(
+        'Draf tersimpan. Batalkan draf di Kampanye Saya sebelum mengajukan ulang.',
+      );
+    }
     try {
       String? coverUrl;
       if (d.cover != null) {
@@ -220,6 +238,8 @@ class CampaignService {
       final campaign = await _db
           .from('campaigns')
           .insert({
+            'id': d.id,
+            'campaign_type': 'money',
             'category_id': d.categoryId,
             'title': d.title.trim(),
             'story': d.story.trim(),
@@ -259,14 +279,31 @@ class CampaignService {
         });
       }
 
+      submitStarted = true;
       await _db.rpc('submit_campaign', params: {'p_campaign_id': campaignId});
       return campaignId;
     } catch (_) {
-      // Bersihkan draf dan berkas yang sempat terunggah.
-      if (campaignId != null) {
-        try {
-          await _db.from('campaigns').delete().eq('id', campaignId);
-        } catch (_) {}
+      // A lost response may mean the server committed successfully. Keep files
+      // until the state is known; never destroy a submitted campaign's evidence.
+      if (submitStarted) {
+        final saved = await fetchCampaign(d.id);
+        if (saved != null && saved.status != CampaignStatus.draft) {
+          return saved.id;
+        }
+        rethrow;
+      }
+      // Insert itself may have committed before its response was lost.
+      campaignId ??= d.id;
+      // Delete only drafts, and verify deletion before removing their objects.
+      try {
+        await _db
+            .from('campaigns')
+            .delete()
+            .eq('id', campaignId)
+            .eq('status', CampaignStatus.draft);
+        if (await fetchCampaign(campaignId) != null) rethrow;
+      } catch (_) {
+        rethrow;
       }
       for (final f in uploaded) {
         try {
@@ -274,6 +311,38 @@ class CampaignService {
         } catch (_) {}
       }
       rethrow;
+    }
+  }
+
+  static Future<void> cancelDraft(String id) async {
+    final c = await fetchCampaign(id);
+    if (c == null || c.ownerId != _uid || c.status != CampaignStatus.draft) {
+      throw const ItsbisaException(
+        'Hanya draf milik Anda yang dapat dibatalkan',
+      );
+    }
+    final docs = await _db
+        .from('campaign_documents')
+        .select('file_path')
+        .eq('campaign_id', id);
+    await _db
+        .from('campaigns')
+        .delete()
+        .eq('id', id)
+        .eq('status', CampaignStatus.draft);
+    if (await fetchCampaign(id) != null) {
+      throw const ItsbisaException('Draf belum dibatalkan');
+    }
+    await StorageService.remove(
+      Buckets.documents,
+      docs.map((d) => d['file_path'] as String).toList(),
+    );
+    final url = c.coverImageUrl;
+    final prefix = StorageService.publicUrl(Buckets.covers, '');
+    if (url != null && url.startsWith(prefix)) {
+      await StorageService.remove(Buckets.covers, [
+        url.substring(prefix.length),
+      ]);
     }
   }
 
@@ -288,6 +357,7 @@ class CampaignService {
   }
 
   static Future<void> requestDisbursement(String campaignId) async {
+    await DonationService.syncStatus(campaignId: campaignId);
     await _db.rpc(
       'request_disbursement',
       params: {'p_campaign_id': campaignId},
@@ -301,8 +371,9 @@ class CampaignService {
     required int totalUsed,
     required List<PickedFile> evidence,
   }) async {
-    if (evidence.isEmpty)
+    if (evidence.isEmpty || evidence.length > 6) {
       throw const ItsbisaException('Tambahkan minimal satu bukti');
+    }
     final uid = _uid;
     final paths = <String>[];
     try {

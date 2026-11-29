@@ -3,6 +3,8 @@
 // dan kunci lama (SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY).
 
 function readKey(jsonName: string, legacyName: string): string {
+  const explicit = Deno.env.get(jsonName === "SUPABASE_SECRET_KEYS" ? "ITSBISA_SECRET_KEY" : "ITSBISA_PUBLISHABLE_KEY");
+  if (explicit) return explicit;
   const raw = Deno.env.get(jsonName);
   if (raw) {
     try {

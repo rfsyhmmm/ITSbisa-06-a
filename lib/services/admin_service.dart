@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:itsbisa/services/donation_service.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -45,7 +47,7 @@ class AdminService {
 
   static Future<List<Campaign>> fetchPendingCampaigns() async {
     final rows = await _db.rpc(
-      'get_campaigns',
+      'get_money_campaigns',
       params: {
         'p_statuses': [CampaignStatus.pendingReview],
         'p_limit': 100,
@@ -103,6 +105,9 @@ class AdminService {
     required bool approve,
     String? reason,
   }) async {
+    if (!approve && (reason ?? '').trim().isEmpty) {
+      throw ArgumentError('Alasan penolakan wajib diisi');
+    }
     await _db.rpc(
       'review_campaign',
       params: {
@@ -128,20 +133,29 @@ class AdminService {
     PickedFile proof, {
     String? note,
   }) async {
+    await DonationService.syncStatus(campaignId: d.campaignId);
     final path = await StorageService.upload(
       Buckets.transferProofs,
       d.campaignId,
       proof,
     );
-    await _db.rpc(
-      'process_disbursement',
-      params: {
-        'p_disbursement_id': d.id,
-        'p_approve': true,
-        'p_admin_note': note,
-        'p_transfer_proof_url': path,
-      },
-    );
+    try {
+      await _db.rpc(
+        'process_disbursement',
+        params: {
+          'p_disbursement_id': d.id,
+          'p_approve': true,
+          'p_admin_note': note,
+          'p_transfer_proof_url': path,
+        },
+      );
+    } catch (_) {
+      // Published proof is protected against deletion by Storage policy.
+      try {
+        await StorageService.remove(Buckets.transferProofs, [path]);
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   /// Ringkasan untuk dashboard admin.

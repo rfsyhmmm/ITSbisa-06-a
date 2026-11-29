@@ -59,10 +59,12 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
         _timer?.cancel(); // berhenti setelah 10 menit; status tetap bisa dicek dari Riwayat
         return;
       }
-      if (_opened) _check();
+      _check();
     });
-    if (widget.args.openImmediately)
+    _check();
+    if (widget.args.openImmediately) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+    }
   }
 
   @override
@@ -74,7 +76,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _opened) _check();
+    if (state == AppLifecycleState.resumed) _check();
   }
 
   Future<void> _open() async {
@@ -90,6 +92,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
     if (_checking) return;
     _checking = true;
     try {
+      await DonationService.syncStatus(donationId: widget.args.donationId);
       final status = await DonationService.fetchStatus(widget.args.donationId);
       if (!mounted) return;
       setState(() => _status = status);

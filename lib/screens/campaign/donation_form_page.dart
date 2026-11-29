@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/routes/app_routes.dart';
@@ -28,6 +29,8 @@ class _DonationFormPageState extends State<DonationFormPage> {
   int? _amount;
   bool _anonymous = false;
   bool _loading = false;
+  String? _requestId;
+  String? _submittedPayload;
 
   @override
   void dispose() {
@@ -37,20 +40,35 @@ class _DonationFormPageState extends State<DonationFormPage> {
 
   Future<void> _pickAmount() async {
     final value = await AmountSheet.show(context, initial: _amount);
-    if (value != null) setState(() => _amount = value);
+    if (value != null && mounted && !_loading) setState(() => _amount = value);
   }
 
   Future<void> _submit() async {
+    if (!widget.campaign.acceptsDonation) {
+      showSnack(context, 'Kampanye tidak menerima donasi dana.');
+      return;
+    }
     final amount = _amount;
     if (amount == null) {
       _pickAmount();
       return;
     }
     if (_loading) return;
+    final payload = '$amount|$_anonymous|${_message.text.trim()}';
+    if (_requestId != null && payload != _submittedPayload) {
+      showSnack(
+        context,
+        'Periksa transaksi sebelumnya di Riwayat sebelum mengubah donasi.',
+      );
+      return;
+    }
+    _requestId ??= const Uuid().v4();
+    _submittedPayload = payload;
     setState(() => _loading = true);
     try {
       final checkout = await DonationService.createDonation(
         campaignId: widget.campaign.id,
+        requestId: _requestId!,
         amount: amount,
         isAnonymous: _anonymous,
         message: _message.text,
@@ -82,7 +100,7 @@ class _DonationFormPageState extends State<DonationFormPage> {
       bottom: PrimaryButton(
         label: 'Lanjutkan Pembayaran',
         isLoading: _loading,
-        onPressed: _submit,
+        onPressed: c.acceptsDonation ? _submit : null,
       ),
       children: [
         InfoCard(
@@ -97,7 +115,7 @@ class _DonationFormPageState extends State<DonationFormPage> {
           children: [
             const FieldLabel('Nominal'),
             InkWell(
-              onTap: _pickAmount,
+              onTap: _loading || _requestId != null ? null : _pickAmount,
               borderRadius: BorderRadius.circular(12),
               child: InputDecorator(
                 decoration: const InputDecoration(
@@ -128,11 +146,14 @@ class _DonationFormPageState extends State<DonationFormPage> {
                 DropdownMenuItem(value: false, child: Text('Nama akun saya')),
                 DropdownMenuItem(value: true, child: Text('Anonim')),
               ],
-              onChanged: (v) => setState(() => _anonymous = v ?? false),
+              onChanged: _loading || _requestId != null
+                  ? null
+                  : (v) => setState(() => _anonymous = v ?? false),
             ),
             const FieldLabel('Pesan dukungan (opsional)'),
             TextField(
               controller: _message,
+              enabled: !_loading && _requestId == null,
               maxLines: 3,
               maxLength: 255,
               decoration: const InputDecoration(

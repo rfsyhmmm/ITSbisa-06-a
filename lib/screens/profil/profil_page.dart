@@ -5,6 +5,9 @@ import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
+import 'package:itsbisa/widgets/payout_sheet.dart';
+import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/services/supabase_errors.dart';
 
 /// Tab Profil. Tombol Keluar dipindah dari halaman "Berhasil masuk" lama.
 class ProfilPage extends StatelessWidget {
@@ -13,6 +16,13 @@ class ProfilPage extends StatelessWidget {
   Future<void> _signOut(BuildContext context) async {
     try {
       await Supabase.instance.client.auth.signOut();
+      if (context.mounted) {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          AppRoutes.authGate,
+          (_) => false,
+        );
+      }
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(
@@ -40,9 +50,15 @@ class ProfilPage extends StatelessWidget {
           const SizedBox(height: 24),
           ListTile(
             leading: const Icon(Icons.edit_outlined),
-            title: const Text('Ubah profil dan rekening'),
-            subtitle: const Text('Segera hadir'),
-            onTap: () {},
+            title: const Text('Nama dan rekening pencairan'),
+            onTap: () async {
+              try {
+                final info = await CampaignService.fetchMyProfile();
+                if (context.mounted) await PayoutSheet.show(context, info);
+              } catch (e) {
+                if (context.mounted) showSnack(context, friendlyError(e));
+              }
+            },
           ),
           ListTile(
             leading: const Icon(Icons.campaign_outlined),

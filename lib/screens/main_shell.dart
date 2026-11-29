@@ -28,9 +28,13 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomePage(onOpenDonasiTab: () => _openTab(1), onSearch: _searchFromHome),
-      DonasiPage(initialQuery: _donasiQuery),
-      const RiwayatPage(),
+      HomePage(
+        active: _index == 0,
+        onOpenDonasiTab: () => _openTab(1),
+        onSearch: _searchFromHome,
+      ),
+      DonasiPage(active: _index == 1, initialQuery: _donasiQuery),
+      RiwayatPage(active: _index == 2),
       const ProfilPage(),
     ];
 

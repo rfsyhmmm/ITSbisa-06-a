@@ -11,10 +11,11 @@ import 'package:itsbisa/widgets/its_ui.dart';
 
 /// Tab Donasi = Figma S02.02 "Temukan Kampanye" dan S02.03 "Hasil Pencarian" (F03).
 class DonasiPage extends StatefulWidget {
-  const DonasiPage({super.key, this.initialQuery = ''});
+  const DonasiPage({super.key, this.initialQuery = '', this.active = true});
 
   /// Kata kunci dari kolom pencarian di Home.
   final String initialQuery;
+  final bool active;
 
   @override
   State<DonasiPage> createState() => _DonasiPageState();
@@ -40,6 +41,7 @@ class _DonasiPageState extends State<DonasiPage> {
   @override
   void didUpdateWidget(covariant DonasiPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) _reload();
     if (widget.initialQuery != oldWidget.initialQuery) {
       _search.text = widget.initialQuery;
       _submitSearch();
@@ -135,8 +137,9 @@ class _DonasiPageState extends State<DonasiPage> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError)
+            if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _reload);
+            }
             final items = snap.data!;
             return Column(
               children: [

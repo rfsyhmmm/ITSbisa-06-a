@@ -32,8 +32,9 @@ class ItsPage extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       children: _withGaps(children),
     );
-    if (onRefresh != null)
+    if (onRefresh != null) {
       body = RefreshIndicator(onRefresh: onRefresh!, child: body);
+    }
 
     return Scaffold(
       backgroundColor: AppColors.primaryLight,

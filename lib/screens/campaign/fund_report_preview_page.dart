@@ -13,12 +13,14 @@ import 'package:itsbisa/widgets/primary_button.dart';
 class ReportDraft {
   const ReportDraft({
     required this.campaign,
+    required this.disbursedAmount,
     required this.description,
     required this.totalUsed,
     required this.evidence,
   });
 
   final Campaign campaign;
+  final int disbursedAmount;
   final String description;
   final int totalUsed;
   final List<PickedFile> evidence;
@@ -39,6 +41,7 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
   bool _publishing = false;
 
   Future<void> _publish() async {
+    if (_publishing) return;
     final d = widget.draft;
     setState(() => _publishing = true);
     try {
@@ -73,9 +76,7 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
           overline: 'Laporan penggunaan dana',
           title: d.campaign.title,
           children: [
-            CardText(
-              'Total bantuan: ${formatRupiah(d.campaign.collectedAmount)}',
-            ),
+            CardText('Total bantuan: ${formatRupiah(d.disbursedAmount)}'),
             CardText('Dana digunakan: ${formatRupiah(d.totalUsed)}'),
           ],
         ),
@@ -91,7 +92,7 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: d.evidence.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) => ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Image.memory(

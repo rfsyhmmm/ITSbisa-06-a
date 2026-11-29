@@ -37,6 +37,7 @@ dependencies:
   supabase_flutter: ^2.0.0
   google_fonts: ^9.0.0
   # Ditambahkan untuk alur kampanye & donasi:
+  uuid: ^4.5.3
   url_launcher: ^6.3.1 # membuka halaman pembayaran Midtrans Snap
   file_picker: ^13.4.1 # memilih foto sampul, dokumen, dan bukti
 

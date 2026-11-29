@@ -47,7 +47,9 @@ class _AdminPageState extends State<AdminPage> {
             if (snap.hasError)
               ErrorRetry(error: snap.error!, onRetry: _refresh),
             InfoCard(
-              overline: counts == null
+              overline: snap.hasError
+                  ? 'Ringkasan belum tersedia'
+                  : counts == null
                   ? 'Memuat…'
                   : '${counts.$1} menunggu verifikasi',
               title: 'Verifikasi Kampanye',
@@ -62,7 +64,9 @@ class _AdminPageState extends State<AdminPage> {
               ],
             ),
             InfoCard(
-              overline: counts == null
+              overline: snap.hasError
+                  ? 'Ringkasan belum tersedia'
+                  : counts == null
                   ? 'Memuat…'
                   : '${counts.$2} pengajuan pencairan',
               title: 'Pencairan Dana',
@@ -115,8 +119,9 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage> {
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError)
+            if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _refresh);
+            }
             final items = snap.data!;
             if (items.isEmpty) {
               return const InfoCard(
@@ -197,8 +202,9 @@ class _AdminDisbursementQueuePageState
                 child: Center(child: CircularProgressIndicator()),
               );
             }
-            if (snap.hasError)
+            if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _refresh);
+            }
             final items = snap.data!;
             if (items.isEmpty) {
               return const InfoCard(

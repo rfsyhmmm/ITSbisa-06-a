@@ -130,7 +130,8 @@ class _CampaignDetailPageState extends State<CampaignDetailPage> {
               ],
             ),
           ),
-          bottomNavigationBar: c.acceptsDonation
+          bottomNavigationBar:
+              !snap.hasError && data != null && c.acceptsDonation
               ? SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -288,7 +289,7 @@ class _ReportSection extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: report.evidenceUrls.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, i) => GestureDetector(
                 onTap: () => showDialog<void>(
                   context: context,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:itsbisa/screens/auth/route_guard.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
@@ -66,17 +67,28 @@ class AppRoutes {
       '/admin/pencairan/periksa'; // S08.04 (Disbursement)
 
   /// Rute tanpa data tambahan.
-  static Map<String, WidgetBuilder> get routes => {
-    splash: (_) => const SplashPage(),
-    authGate: (_) => const AuthGate(),
-    notifications: (_) => const NotificationsPage(),
-    createCampaign: (_) => const CreateCampaignTypePage(),
-    submitCampaign: (_) => const SubmitCampaignPage(),
-    myCampaigns: (_) => const MyCampaignsPage(),
-    admin: (_) => const AdminPage(),
-    adminCampaignQueue: (_) => const AdminCampaignQueuePage(),
-    adminDisbursementQueue: (_) => const AdminDisbursementQueuePage(),
-  };
+  static Map<String, WidgetBuilder> get routes =>
+      <String, WidgetBuilder>{
+        splash: (_) => const SplashPage(),
+        authGate: (_) => const AuthGate(),
+        notifications: (_) => const NotificationsPage(),
+        createCampaign: (_) => const CreateCampaignTypePage(),
+        submitCampaign: (_) => const SubmitCampaignPage(),
+        myCampaigns: (_) => const MyCampaignsPage(),
+        admin: (_) => const AdminPage(),
+        adminCampaignQueue: (_) => const AdminCampaignQueuePage(),
+        adminDisbursementQueue: (_) => const AdminDisbursementQueuePage(),
+      }.map(
+        (name, builder) => MapEntry(
+          name,
+          (context) => name == splash || name == authGate
+              ? builder(context)
+              : RouteGuard(
+                  adminOnly: name.startsWith('/admin'),
+                  child: builder(context),
+                ),
+        ),
+      );
 
   /// Rute yang membawa objek lewat `arguments`, contoh:
   /// Navigator.pushNamed(context, AppRoutes.campaignDetail, arguments: campaign);
@@ -101,6 +113,23 @@ class AppRoutes {
       _ => null,
     };
     if (page == null) return null;
-    return MaterialPageRoute(settings: settings, builder: (_) => page);
+    if (args is Campaign && !args.isMoney) return null;
+    final ownerOnly = [
+      manageCampaign,
+      disbursement,
+      fundReport,
+    ].contains(settings.name);
+    return MaterialPageRoute(
+      settings: settings,
+      builder: (_) => RouteGuard(
+        adminOnly: settings.name?.startsWith('/admin') ?? false,
+        ownerId: ownerOnly && args is Campaign
+            ? args.ownerId
+            : args is ReportDraft
+            ? args.campaign.ownerId
+            : null,
+        child: page,
+      ),
+    );
   }
 }

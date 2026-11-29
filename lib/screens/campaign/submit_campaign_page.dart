@@ -85,8 +85,9 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       setState(() {
         _categories = results[0] as List<CampaignCategory>;
         _payout = results[1] as PayoutInfo;
-        if (_isSelf && _recipientName.text.isEmpty)
+        if (_isSelf && _recipientName.text.isEmpty) {
           _recipientName.text = _payout?.fullName ?? '';
+        }
       });
     } catch (e) {
       if (mounted) setState(() => _loadError = e);
@@ -110,11 +111,12 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       lastDate: now.add(const Duration(days: 180)),
       helpText: 'Tenggat kampanye',
     );
-    if (picked != null)
+    if (picked != null && mounted) {
       setState(
         () =>
             _deadline = DateTime(picked.year, picked.month, picked.day, 23, 59),
       );
+    }
   }
 
   Future<void> _pick(
@@ -125,8 +127,9 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       final file = await picker();
       if (file != null && mounted) setState(() => onPicked(file));
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
