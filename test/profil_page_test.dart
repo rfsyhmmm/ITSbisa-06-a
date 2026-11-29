@@ -4,8 +4,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/models/profile_data.dart';
 import 'package:itsbisa/screens/profil/profil_page.dart';
+import 'package:itsbisa/routes/app_routes.dart';
 
 void main() {
+  testWidgets('Admin loaded from profile can open named admin route', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfilPage(
+          onLoadProfile: () async => ProfileViewData.fromPayoutInfo(
+            const PayoutInfo(fullName: 'Admin ITS', role: 'admin'),
+            email: 'admin@its.ac.id',
+          ),
+        ),
+        routes: {
+          AppRoutes.admin: (_) =>
+              const Scaffold(body: Text('Dashboard admin uji')),
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.text('Panel Admin');
+    expect(panel, findsOneWidget);
+    await tester.ensureVisible(panel);
+    await tester.tap(panel);
+    await tester.pumpAndSettle();
+    expect(find.text('Dashboard admin uji'), findsOneWidget);
+  });
+
+  test('Profile edits retain admin identity independently of payout data', () {
+    final admin = ProfileViewData.fromPayoutInfo(
+      const PayoutInfo(role: 'admin'),
+      email: 'admin@its.ac.id',
+    );
+    expect(admin.isAdmin, isTrue);
+    expect(
+      admin.copyWith(fullName: 'Nama Baru', payout: const PayoutInfo()).isAdmin,
+      isTrue,
+    );
+    expect(ProfileViewData.sample().isAdmin, isFalse);
+  });
+
   testWidgets('ProfilPage renders S01.05 layout without admin section', (
     tester,
   ) async {
