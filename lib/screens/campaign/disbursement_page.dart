@@ -26,6 +26,13 @@ class DisbursementPage extends StatefulWidget {
 class _DisbursementPageState extends State<DisbursementPage>
     with RefreshVisiblePage<DisbursementPage> {
   @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'profiles',
+    'disbursements',
+  ];
+
+  @override
   Future<void> refreshVisibleData() => _reload();
 
   late Future<(Campaign, PayoutInfo, Disbursement?)> _future = _load();

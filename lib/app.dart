@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/not_found_page.dart';
@@ -12,6 +13,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'ITSbisa',
+      navigatorObservers: [dataRouteObserver],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       initialRoute: AppRoutes.splash,

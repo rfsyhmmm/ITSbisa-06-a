@@ -21,6 +21,8 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage>
     with RefreshVisiblePage<AdminPage> {
   @override
+  List<String> get refreshTables => const ['campaigns', 'disbursements'];
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<(int, int)> _future = AdminService.fetchCounts();
@@ -122,7 +124,7 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
         FutureBuilder<List<Campaign>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+            if (snap.connectionState != ConnectionState.done && !snap.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),
@@ -188,6 +190,8 @@ class AdminDisbursementQueuePage extends StatefulWidget {
 class _AdminDisbursementQueuePageState extends State<AdminDisbursementQueuePage>
     with RefreshVisiblePage<AdminDisbursementQueuePage> {
   @override
+  List<String> get refreshTables => const ['disbursements'];
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<List<Disbursement>> _future =
@@ -208,7 +212,7 @@ class _AdminDisbursementQueuePageState extends State<AdminDisbursementQueuePage>
         FutureBuilder<List<Disbursement>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+            if (snap.connectionState != ConnectionState.done && !snap.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),

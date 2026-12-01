@@ -24,6 +24,9 @@ class _RiwayatPageState extends State<RiwayatPage>
   bool get activeForRefresh => widget.active;
 
   @override
+  List<String> get refreshTables => const ['donations', 'campaigns'];
+
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<List<Donation>> _future = DonationService.fetchMyDonations();
@@ -59,7 +62,7 @@ class _RiwayatPageState extends State<RiwayatPage>
         FutureBuilder<List<Donation>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+            if (snap.connectionState != ConnectionState.done && !snap.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(24),
                 child: Center(child: CircularProgressIndicator()),

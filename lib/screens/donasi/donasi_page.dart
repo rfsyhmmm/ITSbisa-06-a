@@ -139,7 +139,7 @@ class _DonasiPageState extends State<DonasiPage>
         FutureBuilder<List<Campaign>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+            if (snap.connectionState != ConnectionState.done && !snap.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()),

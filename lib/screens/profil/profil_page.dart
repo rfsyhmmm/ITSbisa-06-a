@@ -47,11 +47,19 @@ class _ProfilPageState extends State<ProfilPage>
   bool get activeForRefresh => widget.active;
 
   @override
+  List<String> get refreshTables => const ['profiles'];
+  @override
+  Map<String, String> get refreshRowFilters => {
+    'profiles': _safeCurrentUser()?.id ?? '',
+  };
+
+  @override
   Future<void> refreshVisibleData() => _loadProfile();
 
   late ProfileViewData _data = widget.initialData ?? ProfileViewData.sample();
   late bool _showSavedFeedback = widget.initialSavedFeedback;
   bool _loading = false;
+  bool _profileLoaded = false;
   Object? _loadError;
 
   @override
@@ -85,7 +93,7 @@ class _ProfilPageState extends State<ProfilPage>
     }
 
     setState(() {
-      _loading = true;
+      _loading = !_profileLoaded;
       _loadError = null;
     });
 
@@ -97,7 +105,10 @@ class _ProfilPageState extends State<ProfilPage>
               email: user?.email ?? '-',
             );
       if (!mounted) return;
-      setState(() => _data = loaded);
+      setState(() {
+        _data = loaded;
+        _profileLoaded = true;
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() => _loadError = e);

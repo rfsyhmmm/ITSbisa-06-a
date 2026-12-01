@@ -35,6 +35,14 @@ class _ManageData {
 class _ManageCampaignPageState extends State<ManageCampaignPage>
     with RefreshVisiblePage<ManageCampaignPage> {
   @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_reviews',
+    'disbursements',
+    'fund_usage_reports',
+  ];
+
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<_ManageData> _future = _load();

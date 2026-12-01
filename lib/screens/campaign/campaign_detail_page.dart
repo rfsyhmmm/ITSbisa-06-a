@@ -43,6 +43,13 @@ class _DetailData {
 class _CampaignDetailPageState extends State<CampaignDetailPage>
     with RefreshVisiblePage<CampaignDetailPage> {
   @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_updates',
+    'fund_usage_reports',
+  ];
+
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<_DetailData> _future = _load();

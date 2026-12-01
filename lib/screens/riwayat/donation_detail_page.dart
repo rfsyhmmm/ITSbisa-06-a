@@ -28,6 +28,11 @@ class DonationDetailPage extends StatefulWidget {
 class _DonationDetailPageState extends State<DonationDetailPage>
     with RefreshVisiblePage<DonationDetailPage> {
   @override
+  List<String> get refreshTables => const ['donations'];
+  @override
+  Map<String, String> get refreshRowFilters => {'donations': widget.donationId};
+
+  @override
   Future<void> refreshVisibleData() => _readDonation();
 
   bool _recovering = false;

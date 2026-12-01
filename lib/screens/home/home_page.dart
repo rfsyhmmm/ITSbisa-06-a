@@ -84,7 +84,8 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
           builder: (context, snap) {
             final urgent = snap.data?.$1 ?? const <Campaign>[];
             final active = snap.data?.$2 ?? const <Campaign>[];
-            final loading = snap.connectionState != ConnectionState.done;
+            final loading =
+                snap.connectionState != ConnectionState.done && !snap.hasData;
             return ListView(
               children: [
                 // Header: logo, sapaan, notifikasi
