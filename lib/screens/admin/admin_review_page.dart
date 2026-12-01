@@ -27,6 +27,13 @@ class AdminReviewPage extends StatefulWidget {
 class _AdminReviewPageState extends State<AdminReviewPage>
     with RefreshVisiblePage<AdminReviewPage> {
   @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_beneficiaries',
+    'campaign_documents',
+  ];
+
+  @override
   Future<void> refreshVisibleData() async {
     setState(() => _future = _load());
     await _future;
@@ -142,7 +149,8 @@ class _AdminReviewPageState extends State<AdminReviewPage>
                     error: snap.error!,
                     onRetry: () => setState(() => _future = _load()),
                   )
-                else if (snap.connectionState != ConnectionState.done)
+                else if (snap.connectionState != ConnectionState.done &&
+                    !snap.hasData)
                   const LinearProgressIndicator()
                 else ...[
                   for (final d in docs)

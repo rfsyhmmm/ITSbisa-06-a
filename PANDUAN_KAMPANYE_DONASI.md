@@ -4,6 +4,14 @@ Branch: `experimental/kampanye-donasi`. Acuan: dokumen perancangan ITSbisa halam
 
 ## 1. Database yang sudah ada
 
+### Pembaruan halaman melalui Realtime
+
+Setelah backend dana v2 siap, jalankan seluruh `supabase/migrations/004_realtime_page_updates.sql` melalui SQL Editor. File ini menambahkan tabel terkait ke publication `supabase_realtime` dan dapat dijalankan ulang. Periksa hasilnya melalui Database → Publications → supabase_realtime. Policy RLS dan grant yang sudah ada menentukan data yang diterima pengguna.
+
+Aplikasi berlangganan perubahan hanya selama halaman terlihat. Event yang datang berdekatan digabung selama 500 milidetik sebelum membaca data terbaru. Halaman juga mengambil data ketika kembali dari halaman lain atau aplikasi kembali aktif. Data yang sudah ada tetap terlihat selama refresh. Cek Status Pembayaran menjalankan rekonsiliasi ke Midtrans jika pembayaran masih tertunda.
+
+Untuk verifikasi, biarkan halaman diam selama satu menit dan pastikan daftar tetap terlihat. Ubah data terkait dari akun lain atau selesaikan pembayaran Sandbox, lalu pastikan halaman aktif berubah. Uji juga kembali dari background. Pengiriman event langsung memerlukan publication yang sudah aktif. Sebelum publication diterapkan, pengambilan data saat navigasi, resume, serta refresh manual tetap dapat digunakan.
+
 Gunakan proyek Supabase yang sama dengan `lib/main.dart`. Buat backup sebelum penerapan dan periksa apakah struktur aktif masih sesuai dump v2.
 
 Di Dashboard proyek → **SQL Editor → New query**, salin **seluruh** isi `supabase/migrations/003_money_flow_v2.sql`, kemudian Run. Untuk proyek v2 ini **jangan menjalankan 002 dan jangan menjalankan `supabase db push`**, karena 002 merupakan migrasi eksperimental lama. File 003 berdiri sendiri di atas skema v2 dan telah diuji dapat dijalankan ulang.

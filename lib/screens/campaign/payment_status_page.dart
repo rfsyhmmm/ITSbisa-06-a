@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 import 'package:flutter/material.dart';
 
@@ -43,41 +43,28 @@ class PaymentStatusPage extends StatefulWidget {
 }
 
 class _PaymentStatusPageState extends State<PaymentStatusPage>
-    with WidgetsBindingObserver {
-  Timer? _timer;
+    with RefreshVisiblePage<PaymentStatusPage> {
+  @override
+  List<String> get refreshTables => const ['donations'];
+  @override
+  Map<String, String> get refreshRowFilters => {
+    'donations': widget.args.donationId,
+  };
+
+  @override
+  Future<void> refreshVisibleData() => _check();
   String _status = 'pending';
   bool _checking = false;
   bool _manualCheckQueued = false;
   bool _opened = false;
-  int _ticks = 0;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (++_ticks > 120) {
-        _timer?.cancel(); // berhenti setelah 10 menit; status tetap bisa dicek dari Riwayat
-        return;
-      }
-      _check();
-    });
     _check();
     if (widget.args.openImmediately) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _open());
     }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _check();
   }
 
   Future<void> _open() async {
@@ -100,7 +87,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
       final id = widget.args.donationId;
       var status = await DonationService.fetchStatus(id);
       Object? syncError;
-      if (status == 'pending') {
+      if (status == 'pending' && (manual || _opened)) {
         try {
           await DonationService.syncStatus(donationId: id);
         } catch (e) {
@@ -111,15 +98,12 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
       if (!mounted) return;
       setState(() => _status = status);
       if (status == 'paid') {
-        _timer?.cancel();
         Navigator.pushReplacementNamed(
           context,
           AppRoutes.donationSuccess,
           arguments: widget.args,
         );
-      } else if (status != 'pending') {
-        _timer?.cancel();
-      } else if (manual) {
+      } else if (status == 'pending' && manual) {
         if (syncError != null) throw syncError;
         showSnack(
           context,

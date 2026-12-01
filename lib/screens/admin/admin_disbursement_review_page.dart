@@ -27,6 +27,9 @@ class _AdminDisbursementReviewPageState
   late Disbursement _current = widget.disbursement;
 
   @override
+  List<String> get refreshTables => const ['disbursements'];
+
+  @override
   Future<void> refreshVisibleData() async {
     final latest = await AdminService.fetchDisbursement(_current.id);
     if (mounted) setState(() => _current = latest);
