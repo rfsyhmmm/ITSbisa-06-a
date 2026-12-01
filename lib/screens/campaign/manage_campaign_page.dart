@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -31,7 +32,11 @@ class _ManageData {
   final FundReport? report;
 }
 
-class _ManageCampaignPageState extends State<ManageCampaignPage> {
+class _ManageCampaignPageState extends State<ManageCampaignPage>
+    with RefreshVisiblePage<ManageCampaignPage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<_ManageData> _future = _load();
 
   Future<_ManageData> _load() async {

@@ -127,6 +127,15 @@ class AdminService {
     return rows.map(Disbursement.fromMap).toList();
   }
 
+  static Future<Disbursement> fetchDisbursement(String id) async {
+    final row = await _db
+        .from('disbursements')
+        .select('*, campaigns(title, collected_amount)')
+        .eq('id', id)
+        .single();
+    return Disbursement.fromMap(row);
+  }
+
   /// Setujui: unggah bukti transfer ke bucket privat lalu tandai dibayar.
   static Future<void> approveDisbursement(
     Disbursement d,

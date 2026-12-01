@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -16,7 +17,11 @@ class MyCampaignsPage extends StatefulWidget {
   State<MyCampaignsPage> createState() => _MyCampaignsPageState();
 }
 
-class _MyCampaignsPageState extends State<MyCampaignsPage> {
+class _MyCampaignsPageState extends State<MyCampaignsPage>
+    with RefreshVisiblePage<MyCampaignsPage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<List<Campaign>> _future = CampaignService.fetchMyCampaigns();
 
   Future<void> _refresh() async {

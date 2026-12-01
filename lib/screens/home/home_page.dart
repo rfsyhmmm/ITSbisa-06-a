@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -30,7 +31,13 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
+  @override
+  bool get activeForRefresh => widget.active;
+
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<(List<Campaign>, List<Campaign>)> _future = _load();
 
   Future<(List<Campaign>, List<Campaign>)> _load() async {

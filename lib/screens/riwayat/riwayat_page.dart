@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/donation.dart';
@@ -17,7 +18,14 @@ class RiwayatPage extends StatefulWidget {
   State<RiwayatPage> createState() => _RiwayatPageState();
 }
 
-class _RiwayatPageState extends State<RiwayatPage> {
+class _RiwayatPageState extends State<RiwayatPage>
+    with RefreshVisiblePage<RiwayatPage> {
+  @override
+  bool get activeForRefresh => widget.active;
+
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<List<Donation>> _future = DonationService.fetchMyDonations();
 
   Future<void> _refresh() async {

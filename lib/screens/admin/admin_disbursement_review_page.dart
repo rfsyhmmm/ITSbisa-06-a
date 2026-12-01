@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign_extras.dart';
@@ -21,7 +22,16 @@ class AdminDisbursementReviewPage extends StatefulWidget {
 }
 
 class _AdminDisbursementReviewPageState
-    extends State<AdminDisbursementReviewPage> {
+    extends State<AdminDisbursementReviewPage>
+    with RefreshVisiblePage<AdminDisbursementReviewPage> {
+  late Disbursement _current = widget.disbursement;
+
+  @override
+  Future<void> refreshVisibleData() async {
+    final latest = await AdminService.fetchDisbursement(_current.id);
+    if (mounted) setState(() => _current = latest);
+  }
+
   final _note = TextEditingController();
   PickedFile? _proof;
   bool _busy = false;
@@ -65,7 +75,7 @@ class _AdminDisbursementReviewPageState
       return;
     }
     _run(
-      () => AdminService.requestRevision(widget.disbursement, note),
+      () => AdminService.requestRevision(_current, note),
       'Permintaan perbaikan dikirim.',
     );
   }
@@ -79,7 +89,7 @@ class _AdminDisbursementReviewPageState
     final note = _note.text.trim();
     _run(
       () => AdminService.approveDisbursement(
-        widget.disbursement,
+        _current,
         proof,
         note: note.isEmpty ? null : note,
       ),
@@ -89,13 +99,13 @@ class _AdminDisbursementReviewPageState
 
   @override
   Widget build(BuildContext context) {
-    final d = widget.disbursement;
+    final d = _current;
     return ItsPage(
       title: 'Pemeriksaan Pencairan',
       bottom: PrimaryButton(
         label: 'Konfirmasi Dana Dicairkan',
         isLoading: _busy,
-        onPressed: _confirm,
+        onPressed: d.status == 'requested' ? _confirm : null,
       ),
       children: [
         InfoCard(
@@ -127,7 +137,9 @@ class _AdminDisbursementReviewPageState
             ),
             CardButton(
               label: 'Minta Perbaikan',
-              onPressed: _busy ? null : _requestRevision,
+              onPressed: _busy || d.status != 'requested'
+                  ? null
+                  : _requestRevision,
             ),
           ],
         ),

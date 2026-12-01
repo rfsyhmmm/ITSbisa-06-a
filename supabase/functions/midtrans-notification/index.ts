@@ -25,13 +25,15 @@ Deno.serve(async (req) => {
     return json({ error: "Field notifikasi tidak lengkap" }, 400);
   }
 
+  // Pesanan di luar namespace ITSbisa diakui tanpa membaca atau mengubah transaksi.
+  // Termasuk payload tes konektivitas yang tidak memiliki signature transaksi ITSbisa.
+  if (typeof order_id !== "string") return json({ error: "Order ID tidak valid" }, 400);
+  if (!order_id.startsWith("ITSB-")) return json({ result: "ignored" });
+
   // 1. signature_key = SHA512(order_id + status_code + gross_amount + ServerKey)
   const serverKey = midtransServerKey();
   const expected = await sha512(order_id + status_code + gross_amount + serverKey);
   if (expected !== signature_key) return json({ error: "Signature tidak valid" }, 403);
-
-  // Notifikasi uji dari dashboard Midtrans memakai order_id acak: abaikan dengan 200.
-  if (!order_id.startsWith("ITSB-")) return json({ result: "ignored" });
 
   // 2. Ambil status resmi langsung dari Midtrans (tidak hanya percaya isi notifikasi).
   const statusRes = await fetch(`${coreApiBaseUrl()}/v2/${encodeURIComponent(order_id)}/status`, {
