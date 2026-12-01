@@ -69,3 +69,12 @@ Deno.test("webhook: invalid signature performs no database or Midtrans HTTP", as
     assert(result.status === 403, "Invalid signatures must be rejected");
   } finally { globalThis.fetch = originalFetch; }
 });
+
+Deno.test("webhook: unrelated test order is acknowledged without external HTTP", async () => {
+  globalThis.fetch = (() => { throw new Error("Unexpected HTTP for unrelated order"); }) as typeof fetch;
+  try {
+    const result = await handlers[1](request({ order_id: "payment_notif_test_example", status_code: "200", gross_amount: "10000.00", signature_key: "dummy-test-signature" }, false));
+    assert(result.status === 200, "Unrelated orders must be acknowledged");
+    assert((await result.json()).result === "ignored", "Unrelated orders must be ignored");
+  } finally { globalThis.fetch = originalFetch; }
+});

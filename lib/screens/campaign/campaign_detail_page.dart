@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -39,7 +40,11 @@ class _DetailData {
   final FundReport? report;
 }
 
-class _CampaignDetailPageState extends State<CampaignDetailPage> {
+class _CampaignDetailPageState extends State<CampaignDetailPage>
+    with RefreshVisiblePage<CampaignDetailPage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<_DetailData> _future = _load();
 
   String? get _uid => Supabase.instance.client.auth.currentUser?.id;

@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -40,7 +41,14 @@ class ProfilPage extends StatefulWidget {
   State<ProfilPage> createState() => _ProfilPageState();
 }
 
-class _ProfilPageState extends State<ProfilPage> {
+class _ProfilPageState extends State<ProfilPage>
+    with RefreshVisiblePage<ProfilPage> {
+  @override
+  bool get activeForRefresh => widget.active;
+
+  @override
+  Future<void> refreshVisibleData() => _loadProfile();
+
   late ProfileViewData _data = widget.initialData ?? ProfileViewData.sample();
   late bool _showSavedFeedback = widget.initialSavedFeedback;
   bool _loading = false;

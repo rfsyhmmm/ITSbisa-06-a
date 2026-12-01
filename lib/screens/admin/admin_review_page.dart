@@ -1,3 +1,6 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
+import 'package:itsbisa/services/campaign_service.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -21,19 +24,28 @@ class AdminReviewPage extends StatefulWidget {
   State<AdminReviewPage> createState() => _AdminReviewPageState();
 }
 
-class _AdminReviewPageState extends State<AdminReviewPage> {
-  late Future<(Beneficiary?, List<CampaignDocument>)> _future = _load();
+class _AdminReviewPageState extends State<AdminReviewPage>
+    with RefreshVisiblePage<AdminReviewPage> {
+  @override
+  Future<void> refreshVisibleData() async {
+    setState(() => _future = _load());
+    await _future;
+  }
 
-  Future<(Beneficiary?, List<CampaignDocument>)> _load() => (
+  late Future<(Beneficiary?, List<CampaignDocument>, Campaign?)> _future =
+      _load();
+
+  Future<(Beneficiary?, List<CampaignDocument>, Campaign?)> _load() => (
     AdminService.fetchBeneficiary(widget.campaign.id),
     AdminService.fetchDocuments(widget.campaign.id),
+    CampaignService.fetchCampaign(widget.campaign.id),
   ).wait;
 
-  Future<void> _decide(bool approve) async {
+  Future<void> _decide(bool approve, Campaign campaign) async {
     final done = await Navigator.pushNamed(
       context,
       AppRoutes.adminDecision,
-      arguments: DecisionArgs(campaign: widget.campaign, approve: approve),
+      arguments: DecisionArgs(campaign: campaign, approve: approve),
     );
     if (done == true && mounted) Navigator.pop(context, true);
   }
@@ -86,17 +98,18 @@ class _AdminReviewPageState extends State<AdminReviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.campaign;
-    return FutureBuilder<(Beneficiary?, List<CampaignDocument>)>(
+    return FutureBuilder<(Beneficiary?, List<CampaignDocument>, Campaign?)>(
       future: _future,
       builder: (context, snap) {
+        final c = snap.data?.$3 ?? widget.campaign;
+        final pending = snap.data?.$3?.status == CampaignStatus.pendingReview;
         final b = snap.data?.$1;
         final docs = snap.data?.$2 ?? const <CampaignDocument>[];
         return ItsPage(
           title: 'Tinjau Kampanye',
           children: [
             InfoCard(
-              overline: joinLabel(['Dana', 'Menunggu verifikasi']),
+              overline: joinLabel(['Dana', c.statusLabel]),
               title: c.title,
               children: [
                 CardText('Penggalang: ${c.organizer}'),
@@ -152,12 +165,12 @@ class _AdminReviewPageState extends State<AdminReviewPage> {
               children: [
                 CardButton(
                   label: 'Setujui Kampanye',
-                  onPressed: () => _decide(true),
+                  onPressed: pending ? () => _decide(true, c) : null,
                 ),
                 CardButton(
                   label: 'Tolak dengan Alasan',
                   color: AppColors.danger,
-                  onPressed: () => _decide(false),
+                  onPressed: pending ? () => _decide(false, c) : null,
                 ),
               ],
             ),

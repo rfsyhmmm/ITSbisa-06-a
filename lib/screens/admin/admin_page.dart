@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -17,7 +18,11 @@ class AdminPage extends StatefulWidget {
   State<AdminPage> createState() => _AdminPageState();
 }
 
-class _AdminPageState extends State<AdminPage> {
+class _AdminPageState extends State<AdminPage>
+    with RefreshVisiblePage<AdminPage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<(int, int)> _future = AdminService.fetchCounts();
 
   Future<void> _refresh() async {
@@ -95,7 +100,11 @@ class AdminCampaignQueuePage extends StatefulWidget {
   State<AdminCampaignQueuePage> createState() => _AdminCampaignQueuePageState();
 }
 
-class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage> {
+class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
+    with RefreshVisiblePage<AdminCampaignQueuePage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<List<Campaign>> _future = AdminService.fetchPendingCampaigns();
 
   Future<void> _refresh() async {
@@ -176,8 +185,11 @@ class AdminDisbursementQueuePage extends StatefulWidget {
       _AdminDisbursementQueuePageState();
 }
 
-class _AdminDisbursementQueuePageState
-    extends State<AdminDisbursementQueuePage> {
+class _AdminDisbursementQueuePageState extends State<AdminDisbursementQueuePage>
+    with RefreshVisiblePage<AdminDisbursementQueuePage> {
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<List<Disbursement>> _future =
       AdminService.fetchRequestedDisbursements();
 

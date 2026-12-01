@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -21,7 +22,14 @@ class DonasiPage extends StatefulWidget {
   State<DonasiPage> createState() => _DonasiPageState();
 }
 
-class _DonasiPageState extends State<DonasiPage> {
+class _DonasiPageState extends State<DonasiPage>
+    with RefreshVisiblePage<DonasiPage> {
+  @override
+  bool get activeForRefresh => widget.active;
+
+  @override
+  Future<void> refreshVisibleData() => _reload();
+
   late final _search = TextEditingController(text: widget.initialQuery);
   late String _query = widget.initialQuery.trim();
   List<CampaignCategory> _categories = const [];

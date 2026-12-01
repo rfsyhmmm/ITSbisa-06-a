@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -24,7 +25,11 @@ class DonationDetailPage extends StatefulWidget {
   State<DonationDetailPage> createState() => _DonationDetailPageState();
 }
 
-class _DonationDetailPageState extends State<DonationDetailPage> {
+class _DonationDetailPageState extends State<DonationDetailPage>
+    with RefreshVisiblePage<DonationDetailPage> {
+  @override
+  Future<void> refreshVisibleData() => _readDonation();
+
   bool _recovering = false;
   Future<void> _recoverCheckout(Donation d) async {
     if (_recovering) return;
@@ -57,6 +62,10 @@ class _DonationDetailPageState extends State<DonationDetailPage> {
         showSnack(context, 'Status pembayaran belum dapat diperiksa.');
       }
     }
+    await _readDonation();
+  }
+
+  Future<void> _readDonation() async {
     if (!mounted) return;
     setState(() => _future = DonationService.fetchDonation(widget.donationId));
     await _future;

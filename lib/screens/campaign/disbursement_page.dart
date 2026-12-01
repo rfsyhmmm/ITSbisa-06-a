@@ -1,3 +1,4 @@
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -22,7 +23,11 @@ class DisbursementPage extends StatefulWidget {
   State<DisbursementPage> createState() => _DisbursementPageState();
 }
 
-class _DisbursementPageState extends State<DisbursementPage> {
+class _DisbursementPageState extends State<DisbursementPage>
+    with RefreshVisiblePage<DisbursementPage> {
+  @override
+  Future<void> refreshVisibleData() => _reload();
+
   late Future<(Campaign, PayoutInfo, Disbursement?)> _future = _load();
   bool _submitting = false;
 

@@ -47,6 +47,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   Timer? _timer;
   String _status = 'pending';
   bool _checking = false;
+  bool _manualCheckQueued = false;
   bool _opened = false;
   int _ticks = 0;
 
@@ -89,11 +90,24 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   }
 
   Future<void> _check({bool manual = false}) async {
-    if (_checking) return;
+    if (!mounted || _status != 'pending') return;
+    if (_checking) {
+      if (manual) _manualCheckQueued = true;
+      return;
+    }
     _checking = true;
     try {
-      await DonationService.syncStatus(donationId: widget.args.donationId);
-      final status = await DonationService.fetchStatus(widget.args.donationId);
+      final id = widget.args.donationId;
+      var status = await DonationService.fetchStatus(id);
+      Object? syncError;
+      if (status == 'pending') {
+        try {
+          await DonationService.syncStatus(donationId: id);
+        } catch (e) {
+          syncError = e;
+        }
+        status = await DonationService.fetchStatus(id);
+      }
       if (!mounted) return;
       setState(() => _status = status);
       if (status == 'paid') {
@@ -106,6 +120,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
       } else if (status != 'pending') {
         _timer?.cancel();
       } else if (manual) {
+        if (syncError != null) throw syncError;
         showSnack(
           context,
           'Pembayaran belum terkonfirmasi. Selesaikan pembayaran di halaman Midtrans.',
@@ -115,6 +130,10 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
       if (manual && mounted) showSnack(context, friendlyError(e));
     } finally {
       _checking = false;
+      if (_manualCheckQueued && mounted) {
+        _manualCheckQueued = false;
+        await _check(manual: true);
+      }
     }
   }
 
