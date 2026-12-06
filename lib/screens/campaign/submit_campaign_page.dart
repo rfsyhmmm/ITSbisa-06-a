@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign_extras.dart';
@@ -7,6 +9,7 @@ import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
+import 'package:itsbisa/utils/parse.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/payout_sheet.dart';
@@ -51,28 +54,104 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   final List<PickedFile> _documents = [];
   bool _loading = true;
   Object? _loadError;
+  Timer? _saveTimer;
+  bool _autosaveReady = false;
 
   bool get _isGoods => ModalRoute.of(context)?.settings.arguments == 'goods';
 
   @override
   void initState() {
     super.initState();
+    for (final c in _textControllers) {
+      c.addListener(_scheduleSave);
+    }
     _load();
   }
 
+  List<TextEditingController> get _textControllers => [
+    _title,
+    _story,
+    _target,
+    _recipientName,
+    _identity,
+    _phone,
+  ];
+
   @override
   void dispose() {
-    for (final c in [
-      _title,
-      _story,
-      _target,
-      _recipientName,
-      _identity,
-      _phone,
-    ]) {
+    _saveTimer?.cancel();
+    for (final c in _textControllers) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  // ------------------------------------------------------------ draf otomatis
+  String get _type => _isGoods ? 'goods' : 'money';
+
+  bool get _hasContent =>
+      _title.text.trim().isNotEmpty ||
+      _story.text.trim().isNotEmpty ||
+      _target.text.trim().isNotEmpty ||
+      _identity.text.trim().isNotEmpty ||
+      _phone.text.trim().isNotEmpty ||
+      _categoryId != null ||
+      _deadline != null;
+
+  Map<String, dynamic> _payload() => {
+    'title': _title.text,
+    'story': _story.text,
+    'target_amount': parseRupiah(_target.text),
+    'category_id': _categoryId,
+    'deadline': _deadline?.toUtc().toIso8601String(),
+    'is_self': _isSelf,
+    'recipient_type': _recipientType,
+    'recipient_name': _recipientName.text,
+    'identity_number': _identity.text,
+    'contact_phone': _phone.text,
+  };
+
+  void _scheduleSave() {
+    if (!_autosaveReady) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 1500), _saveDraft);
+  }
+
+  /// Simpan diam-diam; kegagalan tidak boleh mengganggu pengisian form.
+  Future<void> _saveDraft() async {
+    _saveTimer?.cancel();
+    if (!_autosaveReady || !_hasContent) return;
+    final type = _type;
+    final payload = _payload();
+    try {
+      await CampaignService.saveFormDraft(type, payload);
+    } catch (_) {}
+  }
+
+  Future<bool> _restoreDraft() async {
+    try {
+      final draft = await CampaignService.fetchFormDraft(_type);
+      if (draft == null || !mounted) return false;
+      final m = draft.payload;
+      _title.text = (m['title'] as String?) ?? '';
+      _story.text = (m['story'] as String?) ?? '';
+      final target = (m['target_amount'] as num?)?.toInt() ?? 0;
+      _target.text = target > 0 ? formatThousands(target) : '';
+      _isSelf = (m['is_self'] as bool?) ?? true;
+      final type = m['recipient_type'] as String?;
+      if (type != null && _recipientTypes.contains(type)) _recipientType = type;
+      final name = (m['recipient_name'] as String?) ?? '';
+      if (name.isNotEmpty) _recipientName.text = name;
+      _identity.text = (m['identity_number'] as String?) ?? '';
+      _phone.text = (m['contact_phone'] as String?) ?? '';
+      final cat = m['category_id'] as String?;
+      if (cat != null && _categories.any((c) => c.id == cat)) _categoryId = cat;
+      final dl = asDate(m['deadline'])?.toLocal();
+      if (dl != null && dl.isAfter(DateTime.now())) _deadline = dl;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _load() async {
@@ -86,13 +165,17 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
         CampaignService.fetchMyProfile(),
       ]);
       if (!mounted) return;
+      _categories = results[0] as List<CampaignCategory>;
+      _payout = results[1] as PayoutInfo;
+      final restored = _autosaveReady ? false : await _restoreDraft();
+      if (!mounted) return;
       setState(() {
-        _categories = results[0] as List<CampaignCategory>;
-        _payout = results[1] as PayoutInfo;
         if (_isSelf && _recipientName.text.isEmpty) {
           _recipientName.text = _payout?.fullName ?? '';
         }
       });
+      _autosaveReady = true;
+      if (restored) showSnack(context, 'Draf pengajuan dipulihkan');
     } catch (e) {
       if (mounted) setState(() => _loadError = e);
     } finally {
@@ -120,6 +203,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
         () =>
             _deadline = DateTime(picked.year, picked.month, picked.day, 23, 59),
       );
+      _scheduleSave();
     }
   }
 
@@ -201,7 +285,11 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       );
     }
 
-    return Form(
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) _saveDraft();
+      },
+      child: Form(
       key: _formKey,
       child: ItsPage(
         title: 'Informasi Kampanye',
@@ -232,7 +320,10 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                   for (final c in _categories)
                     DropdownMenuItem(value: c.id, child: Text(c.name)),
                 ],
-                onChanged: (v) => setState(() => _categoryId = v),
+                onChanged: (v) {
+                  setState(() => _categoryId = v);
+                  _scheduleSave();
+                },
                 validator: (v) => v == null ? 'Pilih kategori' : null,
               ),
               const SizedBox(height: 12),
@@ -298,12 +389,15 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                   DropdownMenuItem(value: true, child: Text('Diri sendiri')),
                   DropdownMenuItem(value: false, child: Text('Orang lain')),
                 ],
-                onChanged: (v) => setState(() {
-                  _isSelf = v ?? true;
-                  _recipientName.text = _isSelf
-                      ? (_payout?.fullName ?? '')
-                      : '';
-                }),
+                onChanged: (v) {
+                  setState(() {
+                    _isSelf = v ?? true;
+                    _recipientName.text = _isSelf
+                        ? (_payout?.fullName ?? '')
+                        : '';
+                  });
+                  _scheduleSave();
+                },
               ),
               if (!_isSelf) ...[
                 const FieldLabel('Hubungan / jenis penerima'),
@@ -313,9 +407,10 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                     for (final t in _recipientTypes)
                       DropdownMenuItem(value: t, child: Text(t)),
                   ],
-                  onChanged: (v) => setState(
-                    () => _recipientType = v ?? _recipientTypes.first,
-                  ),
+                  onChanged: (v) {
+                    setState(() => _recipientType = v ?? _recipientTypes.first);
+                    _scheduleSave();
+                  },
                 ),
               ],
               const FieldLabel('Nama penerima'),
@@ -394,6 +489,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
             ],
           ),
         ],
+      ),
       ),
     );
   }

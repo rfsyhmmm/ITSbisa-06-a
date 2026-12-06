@@ -189,3 +189,30 @@ class PayoutInfo {
     role: (m['role'] ?? 'user') as String,
   );
 }
+
+/// Draf isian form pengajuan yang tersimpan otomatis (tabel `campaign_drafts`).
+class CampaignFormDraft {
+  const CampaignFormDraft({
+    required this.type,
+    required this.payload,
+    this.updatedAt,
+  });
+
+  final String type; // 'money' | 'goods'
+  final Map<String, dynamic> payload;
+  final DateTime? updatedAt;
+
+  bool get isGoods => type == 'goods';
+
+  String get title {
+    final t = (payload['title'] as String?)?.trim() ?? '';
+    return t.isEmpty ? 'Draf tanpa judul' : t;
+  }
+
+  factory CampaignFormDraft.fromMap(Map<String, dynamic> m) =>
+      CampaignFormDraft(
+        type: m['campaign_type'] as String,
+        payload: Map<String, dynamic>.from((m['payload'] as Map?) ?? const {}),
+        updatedAt: asDate(m['updated_at']),
+      );
+}
