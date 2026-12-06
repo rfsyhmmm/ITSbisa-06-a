@@ -9,6 +9,7 @@ import 'package:itsbisa/screens/admin/admin_disbursement_review_page.dart';
 import 'package:itsbisa/screens/admin/admin_page.dart';
 import 'package:itsbisa/screens/admin/admin_review_page.dart';
 import 'package:itsbisa/screens/auth/auth_gate.dart';
+import 'package:itsbisa/screens/barang/goods_campaign_detail_page.dart';
 import 'package:itsbisa/screens/barang/goods_distribution_pages.dart';
 import 'package:itsbisa/screens/barang/goods_donor_pages.dart';
 import 'package:itsbisa/screens/barang/goods_owner_pages.dart';
@@ -108,7 +109,10 @@ class AppRoutes {
   static Route<dynamic>? onGenerateRoute(RouteSettings settings) {
     final args = settings.arguments;
     final Widget? page = switch ((settings.name, args)) {
-      (campaignDetail, Campaign c) => CampaignDetailPage(campaign: c),
+      (campaignDetail, Campaign c) =>
+      c.isMoney
+          ? CampaignDetailPage(campaign: c)
+          : GoodsCampaignDetailPage(campaign: c),
       (donationForm, Campaign c) => DonationFormPage(campaign: c),
       (manageCampaign, Campaign c) => ManageCampaignPage(campaign: c),
       (disbursement, Campaign c) => DisbursementPage(campaign: c),
