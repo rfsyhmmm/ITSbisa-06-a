@@ -12,10 +12,10 @@ import 'package:itsbisa/widgets/campaign_cover.dart';
 import 'package:itsbisa/widgets/goods_distribution_report_section.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
-import 'package:itsbisa/widgets/status_chip.dart';
 
-/// Detail kampanye barang (F15): kebutuhan barang dan progresnya, tombol
-/// "Tawarkan Barang" untuk donatur, dan pintu ke laporan penyaluran.
+/// Detail kampanye barang (Figma S02.05 "Campaign Detail Goods", F15/F04):
+/// ringkasan kampanye + gambar sampul, tentang kampanye, kebutuhan barang & progresnya,
+/// cara membantu, tombol "Tawarkan Barang" untuk donatur, dan laporan penyaluran (F16).
 class GoodsCampaignDetailPage extends StatefulWidget {
   const GoodsCampaignDetailPage({super.key, required this.campaign});
 
@@ -54,136 +54,153 @@ class _GoodsCampaignDetailPageState extends State<GoodsCampaignDetailPage> {
     final c = widget.campaign;
     final uid = _uid;
     final isOwner = uid != null && c.ownerId == uid;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Detail Kampanye')),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+
+    return ItsPage(
+      title: 'Detail Kampanye',
+      onRefresh: _refresh,
+      bottom: !isOwner && c.isActive
+          ? PrimaryButton(
+              label: 'Tawarkan Barang',
+              onPressed: () => _go(AppRoutes.goodsOffer),
+            )
+          : null,
+      children: [
+        _SummaryCard(campaign: c),
+        if (isOwner)
+          InfoCard(
+            overline: joinLabel(['Kampanye Anda', c.statusLabel]),
+            title: 'Kelola kampanye barang',
+            titleSize: 16,
+            children: [
+              const CardText(
+                'Pantau tawaran masuk dan catat penyaluran barang.',
+              ),
+              CardButton(
+                label: 'Kelola Tawaran Barang',
+                onPressed: () => _go(AppRoutes.goodsManage),
+              ),
+              CardButton(
+                label: 'Catat Penyaluran',
+                onPressed: () => _go(AppRoutes.goodsDistribution),
+              ),
+            ],
+          ),
+        InfoCard(
+          title: 'Tentang kampanye',
           children: [
-            CampaignCover(url: c.coverImageUrl, height: 200),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: _Header(campaign: c),
-            ),
-            if (isOwner)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: InfoCard(
-                  overline: joinLabel(['Kampanye Anda', c.statusLabel]),
-                  title: 'Kelola kampanye barang',
-                  titleSize: 16,
-                  children: [
-                    const CardText(
-                      'Pantau tawaran masuk dan catat penyaluran barang.',
-                    ),
-                    CardButton(
-                      label: 'Kelola Tawaran Barang',
-                      onPressed: () => _go(AppRoutes.goodsManage),
-                    ),
-                    CardButton(
-                      label: 'Catat Penyaluran',
-                      onPressed: () => _go(AppRoutes.goodsDistribution),
-                    ),
-                  ],
-                ),
-              ),
-            _Section(
-              title: 'Cerita',
-              child: Text(c.story, style: const TextStyle(height: 1.5)),
-            ),
-            _Section(
-              title: 'Kebutuhan Barang',
-              child: FutureBuilder<List<GoodsNeed>>(
-                future: _future,
-                builder: (context, snap) {
-                  if (snap.hasError) {
-                    return ErrorRetry(error: snap.error!, onRetry: _refresh);
-                  }
-                  final needs = snap.data;
-                  if (needs == null) {
-                    return const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  if (needs.isEmpty) {
-                    return const Text(
-                      'Pemilik belum menambahkan daftar kebutuhan.',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    );
-                  }
-                  return Column(
-                    children: [for (final n in needs) _NeedTile(need: n)],
-                  );
-                },
-              ),
-            ),
-            GoodsDistributionReportSection(
-              campaign: c,
-              onOpenFullReport: () => _go(AppRoutes.goodsReport),
+            CardText(
+              c.story.trim().isEmpty
+                  ? 'Belum ada deskripsi kampanye.'
+                  : c.story.trim(),
             ),
           ],
         ),
-      ),
-      bottomNavigationBar: !isOwner && c.isActive
-          ? SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: PrimaryButton(
-            label: 'Tawarkan Barang',
-            color: AppColors.navy,
-            onPressed: () => _go(AppRoutes.goodsOffer),
-          ),
+        InfoCard(
+          title: 'Kebutuhan barang',
+          children: [
+            FutureBuilder<List<GoodsNeed>>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.hasError) {
+                  return ErrorRetry(error: snap.error!, onRetry: _refresh);
+                }
+                final needs = snap.data;
+                if (needs == null) {
+                  return const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (needs.isEmpty) {
+                  return const CardText(
+                    'Pemilik belum menambahkan daftar kebutuhan.',
+                    muted: true,
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final n in needs) _NeedTile(need: n),
+                    const CardText(
+                      'Perolehan bertambah setelah barang dikonfirmasi '
+                      'diterima oleh penggalang.',
+                      muted: true,
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
-      )
-          : null,
+        const InfoCard(
+          title: 'Cara membantu',
+          children: [
+            CardText(
+              'Pilih kebutuhan → Tawarkan barang → Tinjauan penggalang → Serah terima.',
+              muted: true,
+            ),
+          ],
+        ),
+        GoodsDistributionReportSection(
+          campaign: c,
+          padding: EdgeInsets.zero,
+          onOpenFullReport: () => _go(AppRoutes.goodsReport),
+        ),
+      ],
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.campaign});
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.campaign});
 
   final Campaign campaign;
 
   @override
   Widget build(BuildContext context) {
     final c = campaign;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final categoryLabel = c.category.isEmpty ? 'Bantuan' : c.category;
+    return InfoCard(
       children: [
-        Row(
-          children: [
-            const StatusChip(label: 'Bantuan Barang'),
-            if (c.category.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              StatusChip(label: c.category, tone: StatusTone.neutral),
-            ],
-            if (!c.isActive) ...[
-              const SizedBox(width: 8),
-              StatusChip(label: c.statusLabel, tone: campaignTone(c.status)),
-            ],
-          ],
-        ),
-        const SizedBox(height: 10),
+        CampaignCover(url: c.coverImageUrl, height: 170, radius: 12),
+        const SizedBox(height: 12),
         Text(
-          c.title,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          'BARANG · $categoryLabel',
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.primaryDark,
+          ),
         ),
         const SizedBox(height: 6),
+        Text(
+          c.title,
+          style: const TextStyle(
+            fontSize: 22,
+            height: 1.25,
+            fontWeight: FontWeight.w700,
+            color: AppColors.navy,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          c.isActive
+              ? 'Kampanye aktif · Sisa ${c.daysLeft} hari'
+              : '${c.statusLabel} · Berakhir ${formatDate(c.deadline)}',
+          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
-            const CircleAvatar(
-              radius: 12,
-              backgroundColor: AppColors.primaryLight,
-              child: Icon(Icons.person, size: 14, color: AppColors.primary),
-            ),
-            const SizedBox(width: 6),
             Flexible(
               child: Text(
-                c.organizer,
-                style: const TextStyle(color: AppColors.textSecondary),
+                'Penggalang · ${c.organizer}',
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ),
             if (c.isVerified) ...[
@@ -192,39 +209,7 @@ class _Header extends StatelessWidget {
             ],
           ],
         ),
-        const SizedBox(height: 10),
-        Text(
-          c.isActive
-              ? 'Sisa ${c.daysLeft} hari'
-              : 'Berakhir ${formatDate(c.deadline)}',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
       ],
-    );
-  }
-}
-
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
-
-  final String title;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          child,
-        ],
-      ),
     );
   }
 }
@@ -238,29 +223,25 @@ class _NeedTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final n = need;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Text(
-                  n.itemName,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Text('${n.quantityReceived} / ${n.quantityNeeded} ${n.unit}'),
-            ],
+          Text(
+            '${n.itemName} · ${n.quantityReceived} diterima dari target ${n.quantityNeeded} ${n.unit.toLowerCase()}',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: n.progress,
-              minHeight: 6,
-              backgroundColor: AppColors.border,
+              minHeight: 5,
+              backgroundColor: AppColors.primaryLight,
               color: AppColors.primary,
             ),
           ),
@@ -268,10 +249,10 @@ class _NeedTile extends StatelessWidget {
           Text(
             n.remaining == 0
                 ? 'Kebutuhan terpenuhi'
-                : 'Sisa ${n.remaining} ${n.unit}',
+                : 'Masih dibutuhkan ${n.remaining} ${n.unit.toLowerCase()}',
             style: const TextStyle(
               fontSize: 12,
-              color: AppColors.textSecondary,
+              color: AppColors.primaryDark,
             ),
           ),
         ],

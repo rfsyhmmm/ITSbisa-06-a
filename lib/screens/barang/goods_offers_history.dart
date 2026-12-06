@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/goods.dart';
@@ -33,28 +32,6 @@ class _GoodsOffersHistoryState extends State<GoodsOffersHistory> {
         final offers = snap.data ?? const <GoodsOffer>[];
         return Column(
           children: [
-            if (GoodsDonorService.useDemoData && kDebugMode) ...[
-              InfoCard(
-                overline: 'Mode uji',
-                title: 'Donasi barang (data contoh)',
-                titleSize: 16,
-                children: [
-                  const CardText(
-                    'Data contoh hanya ada di memori dan hilang saat aplikasi '
-                        'ditutup.',
-                    muted: true,
-                  ),
-                  CardButton(
-                    label: 'Buka Kampanye Barang Contoh',
-                    onPressed: () => _open(
-                      AppRoutes.campaignDetail,
-                      GoodsDonorService.demoCampaign,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
             if (snap.hasError)
               InfoCard(
                 title: 'Tawaran barang',

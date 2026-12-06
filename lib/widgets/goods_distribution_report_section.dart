@@ -16,10 +16,12 @@ class GoodsDistributionReportSection extends StatefulWidget {
     super.key,
     required this.campaign,
     this.onOpenFullReport,
+    this.padding = const EdgeInsets.fromLTRB(16, 20, 16, 0),
   });
 
   final Campaign campaign;
   final VoidCallback? onOpenFullReport;
+  final EdgeInsetsGeometry padding;
 
   @override
   State<GoodsDistributionReportSection> createState() =>
@@ -61,7 +63,7 @@ class _GoodsDistributionReportSectionState
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      padding: widget.padding,
       child: FutureBuilder<GoodsPublicReportData>(
         future: _future,
         builder: (context, snap) {

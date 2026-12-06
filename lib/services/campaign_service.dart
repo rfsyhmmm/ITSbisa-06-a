@@ -94,12 +94,13 @@ class CampaignService {
     return rows.map(CampaignCategory.fromMap).toList();
   }
 
-  /// Daftar kampanye publik. Dipakai Home dan tab Donasi (F03).
+  /// Daftar kampanye dana publik. Dipakai Home dan tab Donasi (F03).
   static Future<List<Campaign>> fetchCampaigns({
     String? search,
     String? categoryId,
     bool urgentOnly = false,
     bool activeOnly = true,
+    List<String>? statuses,
     int limit = 20,
     int offset = 0,
   }) async {
@@ -109,12 +110,63 @@ class CampaignService {
         'p_search': search,
         'p_category_id': categoryId,
         'p_urgent_only': urgentOnly,
-        'p_statuses': activeOnly ? [CampaignStatus.active] : null,
+        'p_statuses':
+            statuses ?? (activeOnly ? [CampaignStatus.active] : null),
         'p_limit': limit,
         'p_offset': offset,
       },
     );
     return _toCampaigns(rows);
+  }
+
+  /// Daftar gabungan kampanye Dana dan Barang dari database untuk Home & Donasi (F03).
+  /// [campaignType]: `null`/'all', `'money'`, atau `'goods'`.
+  static Future<List<Campaign>> fetchExploreCampaigns({
+    String? search,
+    String? categoryId,
+    bool urgentOnly = false,
+    String? campaignType,
+    List<String>? statuses,
+    int limit = 50,
+  }) async {
+    final effectiveStatuses = statuses ?? const [CampaignStatus.active];
+    final includeMoney = campaignType == null || campaignType == 'all' || campaignType == 'money';
+    final includeGoods = campaignType == null || campaignType == 'all' || campaignType == 'goods';
+
+    final (money, goods) = await (
+      includeMoney
+          ? fetchCampaigns(
+              search: search,
+              categoryId: categoryId,
+              urgentOnly: urgentOnly,
+              statuses: effectiveStatuses,
+              limit: limit,
+            )
+          : Future.value(const <Campaign>[]),
+      includeGoods
+          ? fetchGoodsCampaigns(
+              search: search,
+              categoryId: categoryId,
+              urgentOnly: urgentOnly,
+              statuses: effectiveStatuses,
+              limit: limit,
+            )
+          : Future.value(const <Campaign>[]),
+    ).wait;
+
+    final combined = [...money, ...goods];
+    combined.sort((a, b) {
+      final aActive = a.isActive ? 0 : 1;
+      final bActive = b.isActive ? 0 : 1;
+      if (aActive != bActive) return aActive.compareTo(bActive);
+      if (a.isActive) {
+        final aEnd = a.deadline ?? DateTime(9999);
+        final bEnd = b.deadline ?? DateTime(9999);
+        return aEnd.compareTo(bEnd);
+      }
+      return (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0));
+    });
+    return combined.length > limit ? combined.sublist(0, limit) : combined;
   }
 
   /// Kampanye milik pengguna (semua status), untuk Riwayat > Kampanye Saya (F08).
@@ -147,6 +199,9 @@ class CampaignService {
   static Future<List<Campaign>> fetchGoodsCampaigns({
     String? campaignId,
     String? ownerId,
+    String? search,
+    String? categoryId,
+    bool urgentOnly = false,
     List<String>? statuses,
     int limit = 100,
   }) async {
@@ -160,14 +215,76 @@ class CampaignService {
         .eq('campaign_type', 'goods');
     if (campaignId != null) q = q.eq('id', campaignId);
     if (ownerId != null) q = q.eq('owner_id', ownerId);
+    if (categoryId != null && categoryId.isNotEmpty) {
+      q = q.eq('category_id', categoryId);
+    }
     if (statuses != null) q = q.inFilter('status', statuses);
-    final rows = await q.order('created_at', ascending: false).limit(limit);
-    return rows.map((r) {
+    final fetchLimit = (search != null && search.trim().isNotEmpty) || urgentOnly
+        ? 100
+        : limit;
+    final rows = await q.order('created_at', ascending: false).limit(fetchLimit);
+    final qText = (search ?? '').trim().toLowerCase();
+    final now = DateTime.now();
+    final list = rows.map((r) {
       final m = Map<String, dynamic>.from(r);
       m['category_name'] = asSingle(r['categories'])?['name'];
       m['owner_name'] = asSingle(r['profiles'])?['full_name'] ?? 'Penggalang ITS';
       return Campaign.fromMap(m);
+    }).where((c) {
+      if (qText.isNotEmpty) {
+        final matchTitle = c.title.toLowerCase().contains(qText);
+        final matchCat = c.category.toLowerCase().contains(qText);
+        if (!matchTitle && !matchCat) return false;
+      }
+      if (urgentOnly) {
+        final soon = c.deadline != null && !c.deadline!.isAfter(now.add(const Duration(days: 7)));
+        if (!c.isActive || (!c.isUrgent && !soon)) return false;
+      }
+      return true;
     }).toList();
+    return list.length > limit ? list.sublist(0, limit) : list;
+  }
+
+  /// Mengambil kebutuhan barang utama (baris pertama) beserta progres diterima
+  /// untuk kartu kampanye barang di Home & Donasi (S02.02).
+  static Future<Map<String, GoodsNeed>> fetchPrimaryGoodsNeeds(
+    List<String> campaignIds,
+  ) async {
+    final ids = campaignIds.toSet().toList();
+    if (ids.isEmpty) return const {};
+
+    final needRows = await _db
+        .from('campaign_goods_needs')
+        .select('id, campaign_id, item_name, target_quantity, unit, description, created_at')
+        .inFilter('campaign_id', ids)
+        .order('created_at');
+
+    final firstByCampaign = <String, GoodsNeed>{};
+    for (final row in needRows) {
+      final cid = row['campaign_id'] as String?;
+      if (cid == null || firstByCampaign.containsKey(cid)) continue;
+      firstByCampaign[cid] = GoodsNeed.fromMap(row);
+    }
+    if (firstByCampaign.isEmpty) return const {};
+
+    final totals = <String, int>{};
+    try {
+      final receivedRows = await _db
+          .from('goods_donations')
+          .select('need_id, quantity')
+          .inFilter('campaign_id', ids)
+          .eq('status', GoodsOfferStatus.received);
+      for (final r in receivedRows) {
+        final needId = r['need_id'] as String?;
+        if (needId == null) continue;
+        totals[needId] = (totals[needId] ?? 0) + asInt(r['quantity']);
+      }
+    } catch (_) {}
+
+    return {
+      for (final e in firstByCampaign.entries)
+        e.key: e.value.withReceived(totals[e.value.id] ?? 0),
+    };
   }
 
   static List<Campaign> _toCampaigns(dynamic rows) => (rows as List)
