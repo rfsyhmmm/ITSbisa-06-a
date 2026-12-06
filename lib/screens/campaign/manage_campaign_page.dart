@@ -24,12 +24,19 @@ class ManageCampaignPage extends StatefulWidget {
 }
 
 class _ManageData {
-  const _ManageData(this.campaign, this.review, this.disbursement, this.report);
+  const _ManageData(
+    this.campaign,
+    this.review,
+    this.disbursement,
+    this.report,
+    this.updates,
+  );
 
   final Campaign campaign;
   final CampaignReview? review;
   final Disbursement? disbursement;
   final FundReport? report;
+  final List<CampaignUpdate> updates;
 }
 
 class _ManageCampaignPageState extends State<ManageCampaignPage>
@@ -40,6 +47,7 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
     'campaign_reviews',
     'disbursements',
     'fund_usage_reports',
+    'campaign_updates',
   ];
 
   @override
@@ -54,12 +62,14 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
       CampaignService.fetchLatestReview(id),
       CampaignService.fetchDisbursement(id),
       CampaignService.fetchReport(id),
+      CampaignService.fetchUpdates(id, onlyPublished: false),
     ]);
     return _ManageData(
       c,
       r[0] as CampaignReview?,
       r[1] as Disbursement?,
       r[2] as FundReport?,
+      r[3] as List<CampaignUpdate>,
     );
   }
 
@@ -134,6 +144,7 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
               ],
             ),
             ..._stepCards(data),
+            if (_showUpdates(c)) _updatesCard(data.updates),
             InfoCard(
               title: 'Informasi kampanye',
               children: [
@@ -147,6 +158,70 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
         );
       },
     );
+  }
+
+  bool _showUpdates(Campaign c) => const [
+    CampaignStatus.active,
+    CampaignStatus.completed,
+    CampaignStatus.disbursed,
+    CampaignStatus.reported,
+  ].contains(c.status);
+
+  Widget _updatesCard(List<CampaignUpdate> updates) {
+    return InfoCard(
+      title: 'Kabar terbaru',
+      children: [
+        if (updates.isEmpty)
+          const CardText('Belum ada kabar terbaru.', muted: true)
+        else
+          for (final u in updates)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(u.title),
+              subtitle: Text(formatDate(u.createdAt)),
+              trailing: IconButton(
+                tooltip: 'Hapus kabar',
+                icon: const Icon(
+                  Icons.delete_outline,
+                  color: AppColors.danger,
+                ),
+                onPressed: () => _confirmDeleteUpdate(u),
+              ),
+            ),
+      ],
+    );
+  }
+
+  Future<void> _confirmDeleteUpdate(CampaignUpdate u) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus kabar terbaru?'),
+        content: Text(
+          'Kabar "${u.title}" akan dihapus dari halaman kampanye. '
+          'Data kampanye, donasi, dan laporan dana tidak ikut terhapus.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Kembali'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await CampaignService.deleteUpdate(u.id);
+      if (!mounted) return;
+      showSnack(context, 'Kabar terbaru dihapus');
+      _refresh();
+    } catch (e) {
+      if (mounted) showSnack(context, friendlyError(e));
+    }
   }
 
   String _closeReason(Campaign c) => c.collectedAmount >= c.targetAmount

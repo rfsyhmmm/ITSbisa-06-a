@@ -190,14 +190,32 @@ class CampaignService {
         .toList();
   }
 
-  static Future<List<CampaignUpdate>> fetchUpdates(String campaignId) async {
-    final rows = await _db
+  static Future<List<CampaignUpdate>> fetchUpdates(
+    String campaignId, {
+    bool onlyPublished = true,
+  }) async {
+    var query = _db
         .from('campaign_updates')
-        .select('title, content, image_url, created_at')
-        .eq('campaign_id', campaignId)
-        .eq('is_published', true)
-        .order('created_at', ascending: false);
+        .select('id, title, content, image_url, created_at')
+        .eq('campaign_id', campaignId);
+    if (onlyPublished) query = query.eq('is_published', true);
+    final rows = await query.order('created_at', ascending: false);
     return rows.map(CampaignUpdate.fromMap).toList();
+  }
+
+  /// Menghapus satu kabar terbaru milik pemilik kampanye (F09, operasi Delete).
+  /// Hanya baris kabar yang dihapus; kampanye, donasi, dan laporan dana tetap.
+  static Future<void> deleteUpdate(String id) async {
+    final deleted = await _db
+        .from('campaign_updates')
+        .delete()
+        .eq('id', id)
+        .select('id');
+    if (deleted.isEmpty) {
+      throw const ItsbisaException(
+        'Kabar tidak dapat dihapus. Pastikan ini kampanye milik Anda.',
+      );
+    }
   }
 
   static Future<FundReport?> fetchReport(String campaignId) async {

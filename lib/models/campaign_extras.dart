@@ -44,18 +44,21 @@ class DonorEntry {
 /// Kabar terbaru kampanye (tabel `campaign_updates`).
 class CampaignUpdate {
   const CampaignUpdate({
+    required this.id,
     required this.title,
     required this.content,
     this.imageUrl,
     this.createdAt,
   });
 
+  final String id;
   final String title;
   final String content;
   final String? imageUrl;
   final DateTime? createdAt;
 
   factory CampaignUpdate.fromMap(Map<String, dynamic> m) => CampaignUpdate(
+    id: m['id'] as String,
     title: m['title'] as String,
     content: m['content'] as String,
     imageUrl: m['image_url'] as String?,
