@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/screens/barang/goods_owner_pages.dart';
 import 'package:itsbisa/services/admin_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
@@ -116,7 +117,7 @@ class _AdminReviewPageState extends State<AdminReviewPage>
           title: 'Tinjau Kampanye',
           children: [
             InfoCard(
-              overline: joinLabel(['Dana', c.statusLabel]),
+              overline: joinLabel([c.isMoney ? 'Dana' : 'Barang', c.statusLabel]),
               title: c.title,
               children: [
                 CardText('Penggalang: ${c.organizer}'),
@@ -134,9 +135,14 @@ class _AdminReviewPageState extends State<AdminReviewPage>
             InfoCard(
               title: 'Rincian kebutuhan',
               children: [
-                CardText(
-                  'Kategori ${c.category} · Target ${formatRupiah(c.targetAmount)}',
-                ),
+                if (c.isMoney)
+                  CardText(
+                    'Kategori ${c.category} · Target ${formatRupiah(c.targetAmount)}',
+                  )
+                else ...[
+                  CardText('Kategori ${c.category}'),
+                  GoodsNeedsList(campaignId: c.id),
+                ],
                 const SizedBox(height: 6),
                 CardText(c.story),
               ],

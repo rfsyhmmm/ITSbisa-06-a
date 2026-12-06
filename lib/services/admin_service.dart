@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
+import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
 
@@ -53,10 +54,15 @@ class AdminService {
         'p_limit': 100,
       },
     );
-    return (rows as List)
+    final money = (rows as List)
         .cast<Map<String, dynamic>>()
         .map(Campaign.fromMap)
         .toList();
+    // Kampanye barang tidak ikut di get_money_campaigns: baca langsung (admin lolos RLS).
+    final goods = await CampaignService.fetchGoodsCampaigns(
+      statuses: [CampaignStatus.pendingReview],
+    );
+    return [...money, ...goods];
   }
 
   static Future<Beneficiary?> fetchBeneficiary(String campaignId) async {

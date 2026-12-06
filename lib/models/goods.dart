@@ -1,101 +1,216 @@
 import 'package:itsbisa/utils/parse.dart';
 
-/// Status tawaran barang dari donatur (tabel goods_donations).
+// Model donasi barang, dipakai bersama:
+// - sisi pemilik (Satya): GoodsNeedDraft, GoodsHandover, GoodsService
+// - sisi donatur: GoodsDonorService, goods_donor_pages, goods_offers_history
+// Getter "alias" (quantityNeeded, quantityReceived, remaining, progress, note)
+// dipertahankan supaya kode sisi donatur tetap jalan tanpa diubah.
+
+/// Kebutuhan barang yang diisi saat mengajukan kampanye barang (S03.04).
+/// Belum tersimpan di database.
+class GoodsNeedDraft {
+  const GoodsNeedDraft({
+    required this.itemName,
+    required this.targetQuantity,
+    required this.unit,
+    this.description,
+  });
+
+  final String itemName;
+  final int targetQuantity;
+  final String unit;
+  final String? description;
+
+  String get label => '$itemName · $targetQuantity $unit';
+}
+
+/// Satu baris `campaign_goods_needs` + jumlah yang sudah diterima.
+class GoodsNeed {
+  const GoodsNeed({
+    required this.id,
+    this.campaignId = '',
+    required this.itemName,
+    required this.targetQuantity,
+    required this.unit,
+    this.description,
+    this.receivedQuantity = 0,
+  });
+
+  final String id;
+  final String campaignId;
+  final String itemName;
+
+  /// Kolom `target_quantity`.
+  final int targetQuantity;
+  final String unit;
+  final String? description;
+
+  /// Jumlah dari tawaran berstatus `received` untuk kebutuhan ini.
+  final int receivedQuantity;
+
+  /// Alias untuk kode sisi donatur.
+  int get quantityNeeded => targetQuantity;
+  int get quantityReceived => receivedQuantity;
+
+  /// Sisa yang masih dibutuhkan.
+  int get remaining =>
+      targetQuantity > receivedQuantity ? targetQuantity - receivedQuantity : 0;
+
+  /// Nilai 0.0 sampai 1.0 untuk progress bar.
+  double get progress {
+    if (targetQuantity <= 0) return 0;
+    return (receivedQuantity / targetQuantity).clamp(0.0, 1.0).toDouble();
+  }
+
+  factory GoodsNeed.fromMap(Map<String, dynamic> m, {int received = 0}) =>
+      GoodsNeed(
+        id: m['id'] as String,
+        campaignId: (m['campaign_id'] ?? '') as String,
+        itemName: (m['item_name'] ?? '') as String,
+        targetQuantity: asInt(m['target_quantity']),
+        unit: (m['unit'] ?? '') as String,
+        description: m['description'] as String?,
+        receivedQuantity: received,
+      );
+
+  GoodsNeed withReceived(int value) => GoodsNeed(
+    id: id,
+    campaignId: campaignId,
+    itemName: itemName,
+    targetQuantity: targetQuantity,
+    unit: unit,
+    description: description,
+    receivedQuantity: value,
+  );
+}
+
+/// Status `goods_donations.status` di database.
 class GoodsOfferStatus {
   GoodsOfferStatus._();
 
   static const offered = 'offered';
   static const accepted = 'accepted';
-  static const received = 'received';
   static const rejected = 'rejected';
+  static const received = 'received';
   static const cancelled = 'cancelled';
 
-  static String label(String status) => switch (status) {
-    offered => 'Menunggu Persetujuan',
-    accepted => 'Disetujui',
-    received => 'Barang Diterima',
-    rejected => 'Ditolak',
-    cancelled => 'Dibatalkan',
-    _ => status,
-  };
+  static String label(String status, {bool scheduled = false}) =>
+      switch (status) {
+        offered => 'Menunggu tinjauan',
+        accepted => scheduled ? 'Dijadwalkan' : 'Disetujui',
+        rejected => 'Ditolak',
+        received => 'Diterima',
+        cancelled => 'Dibatalkan',
+        _ => status,
+      };
 }
 
-/// Satu baris kebutuhan barang pada kampanye barang (campaign_goods_needs).
-class GoodsNeed {
-  const GoodsNeed({
-    required this.id,
-    required this.campaignId,
-    required this.itemName,
-    required this.unit,
-    required this.quantityNeeded,
-    this.quantityReceived = 0,
+/// Jadwal serah terima (`goods_handovers`).
+class GoodsHandover {
+  const GoodsHandover({
+    required this.location,
+    this.scheduledAt,
+    this.handedOverAt,
+    this.receivedAt,
+    this.notes,
+    this.receiptPhotoPath,
   });
 
-  final String id;
-  final String campaignId;
-  final String itemName;
-  final String unit;
-  final int quantityNeeded;
-  final int quantityReceived;
+  final String location;
+  final DateTime? scheduledAt;
+  final DateTime? handedOverAt;
+  final DateTime? receivedAt;
+  final String? notes;
+  final String? receiptPhotoPath;
 
-  /// Sisa yang masih dibutuhkan.
-  int get remaining =>
-      quantityNeeded > quantityReceived ? quantityNeeded - quantityReceived : 0;
-
-  /// Nilai 0.0 sampai 1.0 untuk progress bar.
-  double get progress {
-    if (quantityNeeded <= 0) return 0;
-    return (quantityReceived / quantityNeeded).clamp(0.0, 1.0).toDouble();
-  }
-
-  factory GoodsNeed.fromMap(Map<String, dynamic> m) => GoodsNeed(
-    id: m['id'] as String,
-    campaignId: (m['campaign_id'] ?? '') as String,
-    itemName: (m['item_name'] ?? '') as String,
-    unit: (m['unit'] ?? 'pcs') as String,
-    quantityNeeded: asInt(m['quantity_needed']),
-    quantityReceived: asInt(m['quantity_received']),
+  factory GoodsHandover.fromMap(Map<String, dynamic> m) => GoodsHandover(
+    location: (m['location'] ?? '') as String,
+    scheduledAt: asDate(m['scheduled_at']),
+    handedOverAt: asDate(m['handed_over_at']),
+    receivedAt: asDate(m['received_at']),
+    notes: m['notes'] as String?,
+    receiptPhotoPath: m['receipt_photo_path'] as String?,
   );
 }
 
-/// Tawaran barang dari donatur (goods_donations).
+/// Tawaran barang dari donatur (`goods_donations`).
 class GoodsOffer {
   const GoodsOffer({
     required this.id,
     required this.campaignId,
-    required this.campaignTitle,
-    required this.needId,
     required this.itemName,
-    required this.unit,
     required this.quantity,
+    required this.unit,
     required this.status,
-    this.note,
+    this.campaignTitle = '',
+    this.itemCondition = '',
+    this.needId,
+    this.itemDescription,
+    this.message,
+    this.isAnonymous = false,
+    this.rejectionReason,
     this.createdAt,
+    this.handover,
+    this.photoPaths = const [],
   });
 
   final String id;
   final String campaignId;
+
+  /// Judul kampanye (dari embed `campaigns(title)`), untuk riwayat donatur.
   final String campaignTitle;
-  final String needId;
+  final String? needId;
   final String itemName;
-  final String unit;
+  final String? itemDescription;
   final int quantity;
+  final String unit;
+  final String itemCondition;
   final String status;
-  final String? note;
+
+  /// Kolom `message`: catatan dari donatur.
+  final String? message;
+  final bool isAnonymous;
+  final String? rejectionReason;
   final DateTime? createdAt;
+  final GoodsHandover? handover;
+  final List<String> photoPaths;
 
-  String get statusLabel => GoodsOfferStatus.label(status);
+  /// Alias untuk kode sisi donatur.
+  String? get note => message;
 
-  factory GoodsOffer.fromMap(Map<String, dynamic> m) => GoodsOffer(
-    id: m['id'] as String,
-    campaignId: (m['campaign_id'] ?? '') as String,
-    campaignTitle: (m['campaign_title'] ?? '') as String,
-    needId: (m['need_id'] ?? '') as String,
-    itemName: (m['item_name'] ?? '') as String,
-    unit: (m['unit'] ?? 'pcs') as String,
-    quantity: asInt(m['quantity']),
-    status: (m['status'] ?? GoodsOfferStatus.offered) as String,
-    note: m['note'] as String?,
-    createdAt: asDate(m['created_at']),
-  );
+  bool get isScheduled => handover != null;
+  String get statusLabel =>
+      GoodsOfferStatus.label(status, scheduled: isScheduled);
+
+  /// Profil donatur privat (RLS), jadi pemilik hanya melihat label umum.
+  String get donorLabel => isAnonymous ? 'Anonim' : 'Donatur ITS';
+
+  String get summary => '$quantity $unit $itemName';
+
+  factory GoodsOffer.fromMap(Map<String, dynamic> m) {
+    final handover = asSingle(m['goods_handovers']);
+    final campaign = asSingle(m['campaigns']);
+    final photos = (m['goods_donation_photos'] as List? ?? const [])
+        .map((p) => (p as Map)['file_path'] as String)
+        .toList();
+    return GoodsOffer(
+      id: m['id'] as String,
+      campaignId: m['campaign_id'] as String,
+      campaignTitle:
+          (campaign?['title'] ?? m['campaign_title'] ?? '') as String,
+      needId: m['need_id'] as String?,
+      itemName: (m['item_name'] ?? '') as String,
+      itemDescription: m['item_description'] as String?,
+      quantity: asInt(m['quantity']),
+      unit: (m['unit'] ?? '') as String,
+      itemCondition: (m['item_condition'] ?? '') as String,
+      status: (m['status'] ?? GoodsOfferStatus.offered) as String,
+      message: m['message'] as String?,
+      isAnonymous: (m['is_anonymous'] ?? false) as bool,
+      rejectionReason: m['rejection_reason'] as String?,
+      createdAt: asDate(m['created_at']),
+      handover: handover == null ? null : GoodsHandover.fromMap(handover),
+      photoPaths: photos,
+    );
+  }
 }

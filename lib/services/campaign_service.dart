@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
+import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
@@ -25,13 +26,40 @@ class CampaignDraft {
     this.cover,
     this.documents = const [],
     this.consent,
+    this.campaignType = 'money',
+    this.goodsNeeds = const [],
   });
 
   final String id = const Uuid().v4();
+
+  /// 'money' (Bantuan Dana) atau 'goods' (Bantuan Barang).
+  final String campaignType;
+  bool get isGoods => campaignType == 'goods';
+
+  /// Wajib minimal satu untuk kampanye barang (S03.04).
+  final List<GoodsNeedDraft> goodsNeeds;
+
+  CampaignDraft withGoodsNeeds(List<GoodsNeedDraft> needs) => CampaignDraft._copy(this, needs);
+
+  CampaignDraft._copy(CampaignDraft d, this.goodsNeeds)
+    : categoryId = d.categoryId,
+      title = d.title,
+      story = d.story,
+      targetAmount = d.targetAmount,
+      deadline = d.deadline,
+      isSelf = d.isSelf,
+      recipientType = d.recipientType,
+      recipientName = d.recipientName,
+      identityNumber = d.identityNumber,
+      contactPhone = d.contactPhone,
+      cover = d.cover,
+      documents = d.documents,
+      consent = d.consent,
+      campaignType = d.campaignType;
   final String categoryId;
   final String title;
   final String story;
-  final int targetAmount;
+  final int targetAmount; // diabaikan untuk kampanye barang (target_amount NULL)
   final DateTime deadline;
   final bool isSelf; // bantuan untuk diri sendiri
   final String recipientType; // contoh: Mahasiswa, Keluarga, Organisasi
@@ -91,11 +119,14 @@ class CampaignService {
 
   /// Kampanye milik pengguna (semua status), untuk Riwayat > Kampanye Saya (F08).
   static Future<List<Campaign>> fetchMyCampaigns() async {
-    final rows = await _db.rpc(
+    final money = await _db.rpc(
       'get_money_campaigns',
       params: {'p_owner_only': true, 'p_limit': 100},
     );
-    return _toCampaigns(rows);
+    final goods = await fetchGoodsCampaigns(ownerId: _uid);
+    final all = [..._toCampaigns(money), ...goods];
+    all.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    return all;
   }
 
   static Future<Campaign?> fetchCampaign(String id) async {
@@ -104,7 +135,39 @@ class CampaignService {
       params: {'p_campaign_id': id, 'p_limit': 1},
     );
     final list = _toCampaigns(rows);
-    return list.isEmpty ? null : list.first;
+    if (list.isNotEmpty) return list.first;
+    // get_money_campaigns hanya untuk kampanye dana; kampanye barang dibaca langsung.
+    final goods = await fetchGoodsCampaigns(campaignId: id);
+    return goods.isEmpty ? null : goods.first;
+  }
+
+  /// Kampanye barang dibaca langsung dari tabel `campaigns` (RLS campaign_select:
+  /// publik untuk status aktif dst., pemilik, dan admin). Nama penggalang hanya
+  /// terbaca oleh pemilik sendiri dan admin (RLS profiles).
+  static Future<List<Campaign>> fetchGoodsCampaigns({
+    String? campaignId,
+    String? ownerId,
+    List<String>? statuses,
+    int limit = 100,
+  }) async {
+    var q = _db
+        .from('campaigns')
+        .select(
+          'id, owner_id, category_id, title, story, cover_image_url, is_urgent, '
+          'target_amount, collected_amount, deadline, status, created_at, campaign_type, '
+          'categories(name), profiles(full_name)',
+        )
+        .eq('campaign_type', 'goods');
+    if (campaignId != null) q = q.eq('id', campaignId);
+    if (ownerId != null) q = q.eq('owner_id', ownerId);
+    if (statuses != null) q = q.inFilter('status', statuses);
+    final rows = await q.order('created_at', ascending: false).limit(limit);
+    return rows.map((r) {
+      final m = Map<String, dynamic>.from(r);
+      m['category_name'] = asSingle(r['categories'])?['name'];
+      m['owner_name'] = asSingle(r['profiles'])?['full_name'] ?? 'Penggalang ITS';
+      return Campaign.fromMap(m);
+    }).toList();
   }
 
   static List<Campaign> _toCampaigns(dynamic rows) => (rows as List)
@@ -242,7 +305,12 @@ class CampaignService {
     if (d.documents.isEmpty || (!d.isSelf && d.consent == null)) {
       throw const ItsbisaException('Lengkapi dokumen dan persetujuan penerima');
     }
-    if (!(await fetchMyProfile()).isComplete) {
+    if (d.isGoods) {
+      if (d.goodsNeeds.isEmpty) {
+        throw const ItsbisaException('Tambahkan minimal satu kebutuhan barang');
+      }
+    } else if (!(await fetchMyProfile()).isComplete) {
+      // Rekening hanya wajib untuk kampanye dana (sama dengan submit_campaign).
       throw const ItsbisaException('Lengkapi rekening terlebih dahulu');
     }
     final previous = await fetchCampaign(d.id);
@@ -264,12 +332,13 @@ class CampaignService {
           .from('campaigns')
           .insert({
             'id': d.id,
-            'campaign_type': 'money',
+            'campaign_type': d.campaignType,
             'category_id': d.categoryId,
             'title': d.title.trim(),
             'story': d.story.trim(),
             'cover_image_url': coverUrl,
-            'target_amount': d.targetAmount,
+            // Constraint: kampanye barang wajib target_amount NULL.
+            'target_amount': d.isGoods ? null : d.targetAmount,
             'deadline': d.deadline.toUtc().toIso8601String(),
           })
           .select('id')
@@ -284,6 +353,20 @@ class CampaignService {
         'contact_phone': _blankToNull(d.contactPhone),
         'is_self': d.isSelf,
       });
+
+      // Kebutuhan barang hanya bisa disimpan selama kampanye masih draf (RLS needs_insert).
+      if (d.isGoods) {
+        await _db.from('campaign_goods_needs').insert([
+          for (final n in d.goodsNeeds)
+            {
+              'campaign_id': campaignId,
+              'item_name': n.itemName.trim(),
+              'target_quantity': n.targetQuantity,
+              'unit': n.unit.trim(),
+              'description': _blankToNull(n.description),
+            },
+        ]);
+      }
 
       final docs = [
         ...d.documents,

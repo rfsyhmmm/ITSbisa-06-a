@@ -73,7 +73,7 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
           titleSize: 20,
           children: [
             CardText(
-              joinLabel(['Bantuan Dana', a.categoryName]),
+              joinLabel([d.isGoods ? 'Bantuan Barang' : 'Bantuan Dana', a.categoryName]),
               color: AppColors.primary,
             ),
             const SizedBox(height: 6),
@@ -86,7 +86,9 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
         ),
         InfoCard(
           title: 'Target kebutuhan',
-          children: [CardText('Dana ${formatRupiah(d.targetAmount)}')],
+          children: d.isGoods
+              ? [for (final n in d.goodsNeeds) CardText('${n.itemName} — ${n.targetQuantity} ${n.unit}')]
+              : [CardText('Dana ${formatRupiah(d.targetAmount)}')],
         ),
         InfoCard(
           title: 'Dokumen terlampir',
