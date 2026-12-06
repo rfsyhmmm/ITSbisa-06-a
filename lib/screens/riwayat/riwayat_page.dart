@@ -2,6 +2,7 @@ import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/donation.dart';
+import 'package:itsbisa/screens/barang/goods_offers_history.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/donation_service.dart';
 import 'package:itsbisa/widgets/async_states.dart';
@@ -107,6 +108,7 @@ class _RiwayatPageState extends State<RiwayatPage>
             );
           },
         ),
+        const GoodsOffersHistory(),
         InfoCard(
           title: 'Kampanye Saya',
           children: [

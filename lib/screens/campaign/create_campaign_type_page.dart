@@ -5,7 +5,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 
 /// Figma S03.01 "Ajukan Kampanye": pilih jenis bantuan.
-/// Bantuan Barang membuka form yang sama dengan arguments 'goods', lalu S03.04 Kebutuhan Barang.
+/// Bantuan Barang belum tersedia karena tabelnya belum ada di database.
 class CreateCampaignTypePage extends StatelessWidget {
   const CreateCampaignTypePage({super.key});
 
@@ -45,11 +45,8 @@ class CreateCampaignTypePage extends StatelessWidget {
             ),
             CardButton(
               label: 'Pilih Bantuan Barang',
-              onPressed: () => Navigator.pushNamed(
-                context,
-                AppRoutes.submitCampaign,
-                arguments: 'goods',
-              ),
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.goodsNeeds),
             ),
           ],
         ),

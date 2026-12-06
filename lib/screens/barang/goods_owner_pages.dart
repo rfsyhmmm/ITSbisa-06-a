@@ -40,6 +40,23 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   final List<GoodsNeedDraft> _needs = [];
 
   @override
+  void initState() {
+    super.initState();
+    // Tombol "Bantuan Barang" (develop) membuka halaman ini tanpa argumen.
+    // Informasi kampanye diisi dulu, lalu form itu kembali ke halaman ini
+    // dengan SubmitReviewArgs (urutan sesuai Figma S03.02 -> S03.04).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _args == null) {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.submitCampaign,
+          arguments: 'goods',
+        );
+      }
+    });
+  }
+
+  @override
   void dispose() {
     for (final c in [_name, _quantity, _unit, _description]) {
       c.dispose();

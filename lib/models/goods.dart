@@ -1,5 +1,11 @@
 import 'package:itsbisa/utils/parse.dart';
 
+// Model donasi barang, dipakai bersama:
+// - sisi pemilik (Satya): GoodsNeedDraft, GoodsHandover, GoodsService
+// - sisi donatur: GoodsDonorService, goods_donor_pages, goods_offers_history
+// Getter "alias" (quantityNeeded, quantityReceived, remaining, progress, note)
+// dipertahankan supaya kode sisi donatur tetap jalan tanpa diubah.
+
 /// Kebutuhan barang yang diisi saat mengajukan kampanye barang (S03.04).
 /// Belum tersimpan di database.
 class GoodsNeedDraft {
@@ -22,6 +28,7 @@ class GoodsNeedDraft {
 class GoodsNeed {
   const GoodsNeed({
     required this.id,
+    this.campaignId = '',
     required this.itemName,
     required this.targetQuantity,
     required this.unit,
@@ -30,7 +37,10 @@ class GoodsNeed {
   });
 
   final String id;
+  final String campaignId;
   final String itemName;
+
+  /// Kolom `target_quantity`.
   final int targetQuantity;
   final String unit;
   final String? description;
@@ -38,9 +48,24 @@ class GoodsNeed {
   /// Jumlah dari tawaran berstatus `received` untuk kebutuhan ini.
   final int receivedQuantity;
 
+  /// Alias untuk kode sisi donatur.
+  int get quantityNeeded => targetQuantity;
+  int get quantityReceived => receivedQuantity;
+
+  /// Sisa yang masih dibutuhkan.
+  int get remaining =>
+      targetQuantity > receivedQuantity ? targetQuantity - receivedQuantity : 0;
+
+  /// Nilai 0.0 sampai 1.0 untuk progress bar.
+  double get progress {
+    if (targetQuantity <= 0) return 0;
+    return (receivedQuantity / targetQuantity).clamp(0.0, 1.0).toDouble();
+  }
+
   factory GoodsNeed.fromMap(Map<String, dynamic> m, {int received = 0}) =>
       GoodsNeed(
         id: m['id'] as String,
+        campaignId: (m['campaign_id'] ?? '') as String,
         itemName: (m['item_name'] ?? '') as String,
         targetQuantity: asInt(m['target_quantity']),
         unit: (m['unit'] ?? '') as String,
@@ -50,6 +75,7 @@ class GoodsNeed {
 
   GoodsNeed withReceived(int value) => GoodsNeed(
     id: id,
+    campaignId: campaignId,
     itemName: itemName,
     targetQuantity: targetQuantity,
     unit: unit,
@@ -115,8 +141,9 @@ class GoodsOffer {
     required this.itemName,
     required this.quantity,
     required this.unit,
-    required this.itemCondition,
     required this.status,
+    this.campaignTitle = '',
+    this.itemCondition = '',
     this.needId,
     this.itemDescription,
     this.message,
@@ -129,6 +156,9 @@ class GoodsOffer {
 
   final String id;
   final String campaignId;
+
+  /// Judul kampanye (dari embed `campaigns(title)`), untuk riwayat donatur.
+  final String campaignTitle;
   final String? needId;
   final String itemName;
   final String? itemDescription;
@@ -136,12 +166,17 @@ class GoodsOffer {
   final String unit;
   final String itemCondition;
   final String status;
+
+  /// Kolom `message`: catatan dari donatur.
   final String? message;
   final bool isAnonymous;
   final String? rejectionReason;
   final DateTime? createdAt;
   final GoodsHandover? handover;
   final List<String> photoPaths;
+
+  /// Alias untuk kode sisi donatur.
+  String? get note => message;
 
   bool get isScheduled => handover != null;
   String get statusLabel =>
@@ -154,12 +189,15 @@ class GoodsOffer {
 
   factory GoodsOffer.fromMap(Map<String, dynamic> m) {
     final handover = asSingle(m['goods_handovers']);
+    final campaign = asSingle(m['campaigns']);
     final photos = (m['goods_donation_photos'] as List? ?? const [])
         .map((p) => (p as Map)['file_path'] as String)
         .toList();
     return GoodsOffer(
       id: m['id'] as String,
       campaignId: m['campaign_id'] as String,
+      campaignTitle:
+          (campaign?['title'] ?? m['campaign_title'] ?? '') as String,
       needId: m['need_id'] as String?,
       itemName: (m['item_name'] ?? '') as String,
       itemDescription: m['item_description'] as String?,
