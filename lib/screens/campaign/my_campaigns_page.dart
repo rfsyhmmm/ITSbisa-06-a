@@ -83,13 +83,16 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
                         : AppColors.primary,
                     title: c.title,
                     children: [
-                      CardText(joinLabel(['Bantuan Dana', c.category])),
+                      CardText(joinLabel([c.isMoney ? 'Bantuan Dana' : 'Bantuan Barang', c.category])),
                       ..._summary(c),
                       CardButton(
                         label: c.status == CampaignStatus.pendingReview
                             ? 'Lihat Pengajuan'
                             : 'Kelola Kampanye',
-                        onPressed: () => _push(AppRoutes.manageCampaign, c),
+                        onPressed: () => _push(
+                          c.isMoney ? AppRoutes.manageCampaign : AppRoutes.goodsManage,
+                          c,
+                        ),
                       ),
                     ],
                   ),
@@ -112,6 +115,10 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
         'Pengajuan ditolak. Lihat alasan di halaman kelola.',
         muted: true,
       ),
+    ],
+    _ when !c.isMoney => [
+      const CardText('Kelola tawaran barang dan konfirmasi penerimaan.'),
+      if (c.isActive) CardText('Sisa ${c.daysLeft} hari'),
     ],
     _ => [
       CardText(

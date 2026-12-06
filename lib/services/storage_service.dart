@@ -11,6 +11,12 @@ class Buckets {
   static const documents = 'campaign-documents'; // privat
   static const reportEvidence = 'report-evidence'; // publik
   static const transferProofs = 'transfer-proofs'; // privat
+
+  /// Foto tawaran donatur (schema v2). Path: `donor_id/goods_donation_id/file`.
+  static const goodsOffers = 'itsbisa-goods-offers'; // privat
+  /// Bukti penerimaan barang oleh penggalang (schema v2).
+  /// Path wajib: `campaign_id/goods_donation_id/file`, hanya saat tawaran berstatus accepted.
+  static const goodsHandovers = 'itsbisa-goods-handovers'; // privat
 }
 
 class StorageService {

@@ -125,7 +125,10 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
                           ),
                           CardButton(
                             label: 'Kelola Kampanye',
-                            onPressed: () => _go(AppRoutes.manageCampaign, c),
+                            onPressed: () => _go(
+                              c.isMoney ? AppRoutes.manageCampaign : AppRoutes.goodsManage,
+                              c,
+                            ),
                           ),
                         ],
                       ),
