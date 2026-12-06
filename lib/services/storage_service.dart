@@ -17,6 +17,9 @@ class Buckets {
   /// Bukti penerimaan barang oleh penggalang (schema v2).
   /// Path wajib: `campaign_id/goods_donation_id/file`, hanya saat tawaran berstatus accepted.
   static const goodsHandovers = 'itsbisa-goods-handovers'; // privat
+  /// Bukti penyaluran barang oleh penggalang (F16, schema v2).
+  /// Path wajib: `campaign_id/user_id/file`, hanya saat kampanye barang berstatus completed.
+  static const goodsDistributions = 'itsbisa-goods-distributions'; // privat
 }
 
 class StorageService {

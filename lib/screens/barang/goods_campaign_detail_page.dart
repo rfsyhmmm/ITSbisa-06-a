@@ -9,6 +9,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_cover.dart';
+import 'package:itsbisa/widgets/goods_distribution_report_section.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
@@ -118,22 +119,9 @@ class _GoodsCampaignDetailPageState extends State<GoodsCampaignDetailPage> {
                 },
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: InfoCard(
-                title: 'Laporan penyaluran',
-                titleSize: 16,
-                children: [
-                  const CardText(
-                    'Lihat barang apa saja yang sudah disalurkan.',
-                    muted: true,
-                  ),
-                  CardButton(
-                    label: 'Lihat Laporan Penyaluran',
-                    onPressed: () => _go(AppRoutes.goodsReport),
-                  ),
-                ],
-              ),
+            GoodsDistributionReportSection(
+              campaign: c,
+              onOpenFullReport: () => _go(AppRoutes.goodsReport),
             ),
           ],
         ),
