@@ -34,17 +34,20 @@ class CreateCampaignTypePage extends StatelessWidget {
             ),
           ],
         ),
-        const InfoCard(
+        InfoCard(
           title: 'Bantuan Barang',
           titleColor: AppColors.navy,
           titleSize: 20,
           children: [
-            _TypeIcon(Icons.inventory_2_outlined),
-            CardText(
+            const _TypeIcon(Icons.inventory_2_outlined),
+            const CardText(
               'Catat barang yang dibutuhkan beserta jumlah dan satuannya.',
             ),
-            CardText('Segera hadir.', muted: true),
-            CardButton(label: 'Pilih Bantuan Barang', onPressed: null),
+            CardButton(
+              label: 'Pilih Bantuan Barang',
+              onPressed: () =>
+                  Navigator.pushNamed(context, AppRoutes.goodsNeeds),
+            ),
           ],
         ),
         const InfoCard(
