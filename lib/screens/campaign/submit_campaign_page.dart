@@ -14,6 +14,8 @@ import 'package:itsbisa/widgets/primary_button.dart';
 
 /// Figma S03.02 "Informasi Kampanye" (F05): informasi utama, penerima, dokumen.
 /// "Tinjau Pengajuan" membuka S03.06; pengajuan dikirim dari halaman tinjau.
+/// Dengan `arguments: 'goods'` (Bantuan Barang): tanpa target rupiah dan rekening,
+/// lalu lanjut ke S03.04 Kebutuhan Barang sebelum tinjauan.
 class SubmitCampaignPage extends StatefulWidget {
   const SubmitCampaignPage({super.key});
 
@@ -49,6 +51,8 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   final List<PickedFile> _documents = [];
   bool _loading = true;
   Object? _loadError;
+
+  bool get _isGoods => ModalRoute.of(context)?.settings.arguments == 'goods';
 
   @override
   void initState() {
@@ -145,7 +149,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       problem = 'Unggah minimal satu dokumen pendukung';
     } else if (!_isSelf && _consent == null) {
       problem = 'Unggah surat persetujuan penerima';
-    } else if (!(_payout?.isComplete ?? false)) {
+    } else if (!_isGoods && !(_payout?.isComplete ?? false)) {
       problem = 'Lengkapi rekening pencairan terlebih dahulu';
     }
     if (problem != null) {
@@ -157,7 +161,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       categoryId: _categoryId!,
       title: _title.text,
       story: _story.text,
-      targetAmount: parseRupiah(_target.text),
+      targetAmount: _isGoods ? 0 : parseRupiah(_target.text),
       deadline: _deadline!,
       isSelf: _isSelf,
       recipientType: _isSelf ? 'Diri sendiri' : _recipientType,
@@ -167,10 +171,11 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       cover: _cover,
       documents: [for (final d in _documents) (type: 'pendukung', file: d)],
       consent: _isSelf ? null : _consent,
+      campaignType: _isGoods ? 'goods' : 'money',
     );
     Navigator.pushNamed(
       context,
-      AppRoutes.submitReview,
+      _isGoods ? AppRoutes.goodsNeeds : AppRoutes.submitReview,
       arguments: SubmitReviewArgs(
         draft: draft,
         categoryName: _categories.firstWhere((c) => c.id == _categoryId).name,
@@ -200,7 +205,10 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       key: _formKey,
       child: ItsPage(
         title: 'Informasi Kampanye',
-        bottom: PrimaryButton(label: 'Tinjau Pengajuan', onPressed: _review),
+        bottom: PrimaryButton(
+          label: _isGoods ? 'Lanjut ke Kebutuhan Barang' : 'Tinjau Pengajuan',
+          onPressed: _review,
+        ),
         children: [
           const ItsHeadline('Ceritakan kebutuhan Anda'),
           InfoCard(
@@ -234,8 +242,8 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                     _pick(FilePickService.pickImage, (f) => _cover = f),
                 onRemove: () => setState(() => _cover = null),
               ),
-              const FieldLabel('Target dana'),
-              TextFormField(
+              if (!_isGoods) const FieldLabel('Target dana'),
+              if (!_isGoods) TextFormField(
                 controller: _target,
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsInputFormatter()],
@@ -374,7 +382,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
               ),
             ],
           ),
-          InfoCard(
+          if (!_isGoods) InfoCard(
             title: 'Rekening pencairan',
             children: [
               PayoutCard(info: _payout, onEdit: _editPayout),
