@@ -9,6 +9,9 @@ import 'package:itsbisa/screens/admin/admin_disbursement_review_page.dart';
 import 'package:itsbisa/screens/admin/admin_page.dart';
 import 'package:itsbisa/screens/admin/admin_review_page.dart';
 import 'package:itsbisa/screens/auth/auth_gate.dart';
+import 'package:itsbisa/screens/barang/goods_distribution_pages.dart';
+import 'package:itsbisa/screens/barang/goods_donor_pages.dart';
+import 'package:itsbisa/screens/barang/goods_owner_pages.dart';
 import 'package:itsbisa/screens/campaign/campaign_detail_page.dart';
 import 'package:itsbisa/screens/campaign/create_campaign_type_page.dart';
 import 'package:itsbisa/screens/campaign/disbursement_page.dart';
@@ -22,6 +25,7 @@ import 'package:itsbisa/screens/campaign/payment_status_page.dart';
 import 'package:itsbisa/screens/campaign/submit_campaign_page.dart';
 import 'package:itsbisa/screens/campaign/submit_review_page.dart';
 import 'package:itsbisa/screens/notifikasi/notifications_page.dart';
+import 'package:itsbisa/screens/profil/badges_page.dart';
 import 'package:itsbisa/screens/riwayat/donation_detail_page.dart';
 import 'package:itsbisa/screens/splash/splash_page.dart';
 
@@ -55,7 +59,14 @@ class AppRoutes {
   static const paymentStatus = '/donasi/status'; // S05.04 (PaymentArgs)
   static const donationSuccess = '/donasi/berhasil'; // 101:5873 (PaymentArgs)
   static const donationDetail = '/donasi/detail'; // S05.07 (DonationRef)
-
+  // Donasi barang (F15, F16) dan lencana (F17)
+  static const goodsNeeds = '/barang/kebutuhan'; // form kebutuhan (Satya)
+  static const goodsManage = '/barang/kelola'; // (Campaign) tawaran masuk (Satya)
+  static const goodsOffer = '/barang/tawar'; // (Campaign) tawarkan barang (Thoriq)
+  static const goodsOfferDetail = '/barang/tawaran'; // (String id) (Thoriq)
+  static const goodsDistribution = '/barang/penyaluran'; // (Campaign) (Lafrel)
+  static const goodsReport = '/barang/laporan'; // (Campaign) (Lafrel)
+  static const badges = '/profil/lencana'; // daftar lencana (Adiba)
   // Admin
   static const admin = '/admin'; // S04.01
   static const adminCampaignQueue = '/admin/kampanye'; // S04.02
@@ -72,6 +83,8 @@ class AppRoutes {
         splash: (_) => const SplashPage(),
         authGate: (_) => const AuthGate(),
         notifications: (_) => const NotificationsPage(),
+        goodsNeeds: (_) => const GoodsNeedsFormPage(),
+        badges: (_) => const BadgesPage(),
         createCampaign: (_) => const CreateCampaignTypePage(),
         submitCampaign: (_) => const SubmitCampaignPage(),
         myCampaigns: (_) => const MyCampaignsPage(),
@@ -105,6 +118,11 @@ class AppRoutes {
       (donationSuccess, PaymentArgs a) => DonationSuccessPage(args: a),
       (donationDetail, DonationRef r) => DonationDetailPage(donationId: r.id),
       (submitReview, SubmitReviewArgs a) => SubmitReviewPage(args: a),
+      (goodsManage, Campaign c) => GoodsManagePage(campaign: c),
+      (goodsOffer, Campaign c) => GoodsOfferPage(campaign: c),
+      (goodsOfferDetail, String id) => GoodsOfferDetailPage(offerId: id),
+      (goodsDistribution, Campaign c) => GoodsDistributionPage(campaign: c),
+      (goodsReport, Campaign c) => GoodsReportPage(campaign: c),
       (fundReportPreview, ReportDraft d) => FundReportPreviewPage(draft: d),
       (adminDecision, DecisionArgs a) => AdminDecisionPage(args: a),
       (adminDisbursementReview, Disbursement d) => AdminDisbursementReviewPage(
@@ -113,11 +131,30 @@ class AppRoutes {
       _ => null,
     };
     if (page == null) return null;
-    if (args is Campaign && !args.isMoney) return null;
+// Kampanye dana hanya membuka halaman dana, kampanye barang hanya halaman
+    // barang. Detail kampanye dan tinjauan admin boleh untuk keduanya.
+    if (args is Campaign) {
+      const goodsPages = [
+        goodsManage,
+        goodsOffer,
+        goodsDistribution,
+        goodsReport,
+      ];
+      const moneyPages = [
+        donationForm,
+        manageCampaign,
+        disbursement,
+        fundReport,
+      ];
+      if (args.isMoney && goodsPages.contains(settings.name)) return null;
+      if (!args.isMoney && moneyPages.contains(settings.name)) return null;
+    }
     final ownerOnly = [
       manageCampaign,
       disbursement,
       fundReport,
+      goodsManage,
+      goodsDistribution,
     ].contains(settings.name);
     return MaterialPageRoute(
       settings: settings,
