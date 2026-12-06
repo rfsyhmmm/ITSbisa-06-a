@@ -2,8 +2,10 @@ import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
+import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
+import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
@@ -23,10 +25,54 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<List<Campaign>> _future = CampaignService.fetchMyCampaigns();
+  late Future<List<CampaignFormDraft>> _drafts = _loadDrafts();
+
+  /// Draf isian form; jika tabelnya belum ada, daftar draf cukup kosong.
+  Future<List<CampaignFormDraft>> _loadDrafts() async {
+    try {
+      return await CampaignService.fetchFormDrafts();
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<void> _refresh() async {
-    setState(() => _future = CampaignService.fetchMyCampaigns());
+    setState(() {
+      _future = CampaignService.fetchMyCampaigns();
+      _drafts = _loadDrafts();
+    });
     await _future;
+  }
+
+  Future<void> _deleteFormDraft(CampaignFormDraft d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hapus draf pengajuan?'),
+        content: Text(
+          'Draf "${d.title}" akan dihapus dan isiannya tidak dapat dipulihkan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Kembali'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await CampaignService.deleteFormDraft(d.type);
+      if (!mounted) return;
+      showSnack(context, 'Draf pengajuan dihapus');
+      _refresh();
+    } catch (e) {
+      if (mounted) showSnack(context, friendlyError(e));
+    }
   }
 
   Future<void> _push(String route, [Object? args]) async {
@@ -47,6 +93,41 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
         CardButton(
           label: 'Ajukan Kampanye Baru',
           onPressed: () => _push(AppRoutes.createCampaign),
+        ),
+        FutureBuilder<List<CampaignFormDraft>>(
+          future: _drafts,
+          builder: (context, snap) => Column(
+            children: [
+              for (final d in snap.data ?? const <CampaignFormDraft>[]) ...[
+                InfoCard(
+                  overline: 'Draf pengajuan',
+                  title: d.title,
+                  children: [
+                    CardText(
+                      joinLabel([
+                        d.isGoods ? 'Bantuan Barang' : 'Bantuan Dana',
+                        if (d.updatedAt != null)
+                          'Disimpan ${formatDate(d.updatedAt)}',
+                      ]),
+                      muted: true,
+                    ),
+                    CardButton(
+                      label: 'Lanjutkan Pengajuan',
+                      onPressed: () => _push(
+                        AppRoutes.submitCampaign,
+                        d.isGoods ? 'goods' : null,
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => _deleteFormDraft(d),
+                      child: const Text('Hapus Draf'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+              ],
+            ],
+          ),
         ),
         FutureBuilder<List<Campaign>>(
           future: _future,

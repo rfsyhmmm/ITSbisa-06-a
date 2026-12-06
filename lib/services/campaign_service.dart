@@ -389,6 +389,10 @@ class CampaignService {
 
       submitStarted = true;
       await _db.rpc('submit_campaign', params: {'p_campaign_id': campaignId});
+      // Pengajuan terkirim: draf isian tidak diperlukan lagi.
+      try {
+        await deleteFormDraft(d.campaignType);
+      } catch (_) {}
       return campaignId;
     } catch (_) {
       // A lost response may mean the server committed successfully. Keep files
@@ -420,6 +424,47 @@ class CampaignService {
       }
       rethrow;
     }
+  }
+
+  // ------------------------------------------------------------------ draf isian form
+  /// Draf isian form milik pengguna (satu per jenis kampanye).
+  static Future<List<CampaignFormDraft>> fetchFormDrafts() async {
+    final rows = await _db
+        .from('campaign_drafts')
+        .select('campaign_type, payload, updated_at')
+        .eq('owner_id', _uid)
+        .order('updated_at', ascending: false);
+    return rows.map(CampaignFormDraft.fromMap).toList();
+  }
+
+  static Future<CampaignFormDraft?> fetchFormDraft(String type) async {
+    final row = await _db
+        .from('campaign_drafts')
+        .select('campaign_type, payload, updated_at')
+        .eq('owner_id', _uid)
+        .eq('campaign_type', type)
+        .maybeSingle();
+    return row == null ? null : CampaignFormDraft.fromMap(row);
+  }
+
+  static Future<void> saveFormDraft(
+    String type,
+    Map<String, dynamic> payload,
+  ) async {
+    await _db.from('campaign_drafts').upsert({
+      'owner_id': _uid,
+      'campaign_type': type,
+      'payload': payload,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, onConflict: 'owner_id,campaign_type');
+  }
+
+  static Future<void> deleteFormDraft(String type) async {
+    await _db
+        .from('campaign_drafts')
+        .delete()
+        .eq('owner_id', _uid)
+        .eq('campaign_type', type);
   }
 
   static Future<void> cancelDraft(String id) async {
