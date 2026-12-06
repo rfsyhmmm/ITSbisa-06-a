@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/goods_donor_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
@@ -13,7 +14,8 @@ import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
 
-// Milik Thoriq (donasi barang sisi donatur, F15).
+// Milik Thoriq (donasi barang sisi donatur, F15/F08).
+// Mengikuti Figma S06.02 "Tawarkan Barang" dan S06.04 "Detail Tawaran".
 
 /// Warna label status tawaran barang.
 StatusTone goodsOfferTone(String status) => switch (status) {
@@ -24,7 +26,19 @@ StatusTone goodsOfferTone(String status) => switch (status) {
   _ => StatusTone.neutral,
 };
 
-/// Form "Tawarkan Barang" untuk donatur.
+Color _offerOverlineColor(String status) => switch (status) {
+  GoodsOfferStatus.received => AppColors.success,
+  GoodsOfferStatus.rejected || GoodsOfferStatus.cancelled => AppColors.danger,
+  GoodsOfferStatus.offered => AppColors.warning,
+  _ => AppColors.primary,
+};
+
+String _shortOfferRef(String id) {
+  final head = id.split('-').first;
+  return 'BRG-${head.toUpperCase()}';
+}
+
+/// S06.02 "Tawarkan Barang": form tawaran barang donatur sesuai Figma.
 class GoodsOfferPage extends StatefulWidget {
   const GoodsOfferPage({super.key, required this.campaign});
 
@@ -35,12 +49,18 @@ class GoodsOfferPage extends StatefulWidget {
 }
 
 class _GoodsOfferPageState extends State<GoodsOfferPage> {
+  static const _maxPhotos = 5;
+  static const _conditions = ['Layak pakai', 'Baru', 'Bekas layak pakai'];
+
+  final _formKey = GlobalKey<FormState>();
+  final _qty = TextEditingController();
+  final _note = TextEditingController();
   late Future<List<GoodsNeed>> _needs = GoodsDonorService.fetchNeeds(
     widget.campaign.id,
   );
-  final _qty = TextEditingController();
-  final _note = TextEditingController();
   String? _needId;
+  String _condition = _conditions.first;
+  final List<PickedFile> _photos = [];
   bool _submitting = false;
   String? _error;
 
@@ -57,24 +77,44 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
     });
   }
 
-  Future<void> _submit(List<GoodsNeed> needs) async {
-    final need = needs.where((n) => n.id == _needId).firstOrNull;
-    final qty = int.tryParse(_qty.text.trim()) ?? 0;
+  Future<void> _pickPhoto() async {
+    if (_photos.length >= _maxPhotos) {
+      showSnack(context, 'Maksimal $_maxPhotos foto barang');
+      return;
+    }
+    try {
+      final file = await FilePickService.pickImage();
+      if (file != null && mounted) {
+        setState(() {
+          _photos.add(file);
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
+  Future<void> _submit(List<GoodsNeed> openNeeds) async {
+    if (_submitting) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    final selectedId = _needId ?? openNeeds.firstOrNull?.id;
+    final need = openNeeds.where((n) => n.id == selectedId).firstOrNull;
     if (need == null) {
-      setState(() => _error = 'Pilih barang yang ingin Anda tawarkan.');
+      setState(() => _error = 'Pilih kebutuhan yang ingin Anda bantu.');
       return;
     }
-    if (qty <= 0) {
-      setState(() => _error = 'Isi jumlah barang lebih dari 0.');
-      return;
-    }
-    if (qty > need.remaining) {
+    if (_photos.isEmpty) {
       setState(
-            () => _error =
-        'Jumlah melebihi sisa kebutuhan (${need.remaining} ${need.unit}).',
+        () => _error = 'Lampirkan minimal satu foto kondisi barang Anda.',
       );
       return;
     }
+    final qty = int.tryParse(_qty.text.trim()) ?? 0;
+
     setState(() {
       _submitting = true;
       _error = null;
@@ -84,14 +124,21 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
         campaignId: widget.campaign.id,
         needId: need.id,
         quantity: qty,
+        itemCondition: _condition,
         note: _note.text,
+        photos: List.of(_photos),
       );
       if (!mounted) return;
-      Navigator.pushReplacementNamed(
-        context,
-        AppRoutes.goodsOfferDetail,
-        arguments: id,
-      );
+      if (id.isEmpty) {
+        showSnack(context, 'Tawaran barang berhasil dikirim.');
+        Navigator.pop(context, true);
+      } else {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.goodsOfferDetail,
+          arguments: id,
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -107,94 +154,199 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
       future: _needs,
       builder: (context, snap) {
         if (snap.hasError) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Tawarkan Barang')),
-            body: ErrorRetry(error: snap.error!, onRetry: _reload),
+          return ItsPage(
+            title: 'Tawarkan Barang',
+            onRefresh: () async => _reload(),
+            children: [ErrorRetry(error: snap.error!, onRetry: _reload)],
           );
         }
         final needs = snap.data;
         if (needs == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Tawarkan Barang')),
-            body: const Center(child: CircularProgressIndicator()),
+          return const ItsPage(
+            title: 'Tawarkan Barang',
+            children: [
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
           );
         }
+
         final open = needs.where((n) => n.remaining > 0).toList();
-        final selected = open.where((n) => n.id == _needId).firstOrNull;
-        return ItsPage(
-          title: 'Tawarkan Barang',
-          bottom: PrimaryButton(
-            label: 'Kirim Tawaran',
-            isLoading: _submitting,
-            onPressed: open.isEmpty ? null : () => _submit(open),
-          ),
-          children: [
-            InfoCard(
-              overline: 'Kampanye',
-              title: widget.campaign.title,
-              titleSize: 16,
+        final activeNeedId =
+            open.any((n) => n.id == _needId) ? _needId : open.firstOrNull?.id;
+        final selected = open.where((n) => n.id == activeNeedId).firstOrNull;
+
+        return Form(
+          key: _formKey,
+          child: ItsPage(
+            title: 'Tawarkan Barang',
+            bottom: PrimaryButton(
+              label: 'Kirim Tawaran',
+              isLoading: _submitting,
+              onPressed: open.isEmpty ? null : () => _submit(open),
             ),
-            InfoCard(
-              title: 'Pilih barang',
-              titleSize: 16,
-              children: [
-                if (open.isEmpty)
-                  const CardText(
-                    'Semua kebutuhan sudah terpenuhi. Terima kasih!',
+            children: [
+              InfoCard(
+                overline: joinLabel(['Barang', widget.campaign.statusLabel]),
+                title: widget.campaign.title,
+                children: const [
+                  CardText(
+                    'Pilih kebutuhan yang dapat Anda bantu.',
                     muted: true,
-                  )
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final n in open)
-                        ChoiceChip(
-                          label: Text(
-                            '${n.itemName} (sisa ${n.remaining} ${n.unit})',
+                  ),
+                ],
+              ),
+              InfoCard(
+                title: 'Rincian tawaran',
+                titleSize: 16,
+                children: [
+                  if (open.isEmpty)
+                    const CardText(
+                      'Semua kebutuhan barang telah terpenuhi. Terima kasih!',
+                      muted: true,
+                    )
+                  else ...[
+                    const FieldLabel('Kebutuhan yang dibantu'),
+                    DropdownButtonFormField<String>(
+                      initialValue: activeNeedId,
+                      isExpanded: true,
+                      items: [
+                        for (final n in open)
+                          DropdownMenuItem(
+                            value: n.id,
+                            child: Text(
+                              '${n.itemName} · Tersisa ${n.remaining} ${n.unit}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                          selected: _needId == n.id,
-                          onSelected: (_) => setState(() => _needId = n.id),
+                      ],
+                      onChanged: (val) => setState(() => _needId = val),
+                      validator: (v) =>
+                          v == null ? 'Pilih kebutuhan barang' : null,
+                    ),
+                    const FieldLabel('Jumlah'),
+                    TextFormField(
+                      controller: _qty,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        hintText: selected == null
+                            ? '0'
+                            : 'Maks. ${selected.remaining}',
+                        suffixText: selected?.unit,
+                      ),
+                      validator: (v) {
+                        final qty = int.tryParse((v ?? '').trim());
+                        if (qty == null || qty <= 0) {
+                          return 'Isi jumlah lebih dari 0';
+                        }
+                        if (selected != null && qty > selected.remaining) {
+                          return 'Melebihi sisa kebutuhan (${selected.remaining} ${selected.unit})';
+                        }
+                        return null;
+                      },
+                    ),
+                    const FieldLabel('Kondisi barang'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _condition,
+                      items: [
+                        for (final c in _conditions)
+                          DropdownMenuItem(value: c, child: Text(c)),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _condition = v);
+                      },
+                    ),
+                    const FieldLabel('Keterangan (opsional)'),
+                    TextFormField(
+                      controller: _note,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        hintText: 'Jelaskan kondisi dan detail barang.',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    UploadTile(
+                      title: 'Foto barang',
+                      caption:
+                          'Tampilkan kondisi barang yang Anda tawarkan (maks. $_maxPhotos foto).',
+                      onTap: _pickPhoto,
+                      files: [
+                        for (var i = 0; i < _photos.length; i++)
+                          (
+                            name: _photos[i].name,
+                            onRemove: () =>
+                                setState(() => _photos.removeAt(i)),
+                          ),
+                      ],
+                    ),
+                    if (_photos.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 88,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _photos.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, i) => ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.memory(
+                              _photos[i].bytes,
+                              width: 88,
+                              height: 88,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
                         ),
+                      ),
                     ],
-                  ),
-              ],
-            ),
-            InfoCard(
-              title: 'Jumlah dan catatan',
-              titleSize: 16,
-              children: [
-                TextField(
-                  controller: _qty,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: InputDecoration(
-                    labelText: selected == null
-                        ? 'Jumlah'
-                        : 'Jumlah (${selected.unit})',
-                  ),
+                  ],
+                ],
+              ),
+              if (_error != null)
+                InfoCard(
+                  overline: 'Periksa kembali',
+                  overlineColor: AppColors.danger,
+                  children: [CardText(_error!, color: AppColors.danger)],
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _note,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Catatan (opsional)',
-                    hintText: 'Kondisi barang, rencana waktu pengantaran, dll.',
+              const InfoCard(
+                title: 'Setelah mengirim',
+                titleSize: 16,
+                children: [
+                  CardText(
+                    'Penggalang meninjau tawaran terlebih dahulu. Jadwal serah terima '
+                    'diatur setelah tawaran disetujui.',
+                    muted: true,
                   ),
-                ),
-              ],
-            ),
-            if (_error != null)
-              CardText(_error!, color: AppColors.danger),
-          ],
+                ],
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-/// Detail satu tawaran barang (dibuka dari Riwayat).
+// ---------------------------------------------------------------------------
+
+class _OfferDetailBundle {
+  const _OfferDetailBundle({
+    required this.offer,
+    this.campaign,
+    this.photoUrls = const [],
+    this.receiptPhotoUrl,
+  });
+
+  final GoodsOffer offer;
+  final Campaign? campaign;
+  final List<String> photoUrls;
+  final String? receiptPhotoUrl;
+}
+
+/// S06.04 "Detail Tawaran": status tawaran, jadwal serah terima, perjalanan, dan kampanye terkait.
 class GoodsOfferDetailPage extends StatefulWidget {
   const GoodsOfferDetailPage({super.key, required this.offerId});
 
@@ -205,13 +357,34 @@ class GoodsOfferDetailPage extends StatefulWidget {
 }
 
 class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
-  late Future<GoodsOffer?> _future = GoodsDonorService.fetchOffer(
-    widget.offerId,
-  );
+  late Future<_OfferDetailBundle?> _future = _load();
+
+  Future<_OfferDetailBundle?> _load() async {
+    final offer = await GoodsDonorService.fetchOffer(widget.offerId);
+    if (offer == null) return null;
+
+    final campaignFuture = GoodsDonorService.fetchCampaign(offer.campaignId);
+    final photoFutures = offer.photoPaths.map(GoodsDonorService.offerPhotoUrl);
+    final receiptPath = offer.handover?.receiptPhotoPath ?? '';
+    final receiptFuture = receiptPath.isNotEmpty
+        ? GoodsDonorService.handoverReceiptUrl(receiptPath)
+        : Future.value(null);
+
+    final campaign = await campaignFuture;
+    final photoResults = await Future.wait(photoFutures);
+    final receiptUrl = await receiptFuture;
+
+    return _OfferDetailBundle(
+      offer: offer,
+      campaign: campaign,
+      photoUrls: photoResults.whereType<String>().toList(),
+      receiptPhotoUrl: receiptUrl,
+    );
+  }
 
   Future<void> _refresh() async {
     setState(() {
-      _future = GoodsDonorService.fetchOffer(widget.offerId);
+      _future = _load();
     });
     try {
       await _future;
@@ -220,67 +393,170 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
     }
   }
 
-  static String _nextStep(String status) => switch (status) {
-    GoodsOfferStatus.offered =>
-    'Tunggu pemilik kampanye menyetujui tawaran Anda. Statusnya akan '
-        'tampil di sini dan di tab Riwayat.',
-    GoodsOfferStatus.accepted =>
-    'Tawaran disetujui. Antar barang sesuai kesepakatan dengan pemilik '
-        'kampanye.',
-    GoodsOfferStatus.received =>
-    'Barang sudah diterima pemilik kampanye. Terima kasih atas kebaikan '
-        'Anda.',
-    GoodsOfferStatus.rejected => 'Tawaran ini ditolak oleh pemilik kampanye.',
-    GoodsOfferStatus.cancelled => 'Tawaran ini dibatalkan.',
-    _ => '',
-  };
-
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<GoodsOffer?>(
+    return FutureBuilder<_OfferDetailBundle?>(
       future: _future,
       builder: (context, snap) {
         if (snap.hasError) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Detail Tawaran')),
-            body: ErrorRetry(error: snap.error!, onRetry: _refresh),
+          return ItsPage(
+            title: 'Detail Tawaran',
+            onRefresh: _refresh,
+            children: [ErrorRetry(error: snap.error!, onRetry: _refresh)],
           );
         }
-        if (snap.connectionState != ConnectionState.done) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Detail Tawaran')),
-            body: const Center(child: CircularProgressIndicator()),
+        if (snap.connectionState != ConnectionState.done && !snap.hasData) {
+          return const ItsPage(
+            title: 'Detail Tawaran',
+            children: [
+              Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            ],
           );
         }
-        final o = snap.data;
-        if (o == null) {
-          return Scaffold(
-            appBar: AppBar(title: const Text('Detail Tawaran')),
-            body: const EmptyState(
-              icon: Icons.inventory_2_outlined,
-              message: 'Tawaran tidak ditemukan.',
-            ),
+        final bundle = snap.data;
+        if (bundle == null) {
+          return ItsPage(
+            title: 'Detail Tawaran',
+            onRefresh: _refresh,
+            children: const [
+              EmptyState(
+                icon: Icons.inventory_2_outlined,
+                message: 'Tawaran tidak ditemukan.',
+              ),
+            ],
           );
         }
+
+        final o = bundle.offer;
+        final h = o.handover;
         return ItsPage(
           title: 'Detail Tawaran',
           onRefresh: _refresh,
           children: [
             InfoCard(
-              overline: joinLabel(['Barang', o.statusLabel]),
-              title: o.itemName,
+              overline: o.statusLabel,
+              overlineColor: _offerOverlineColor(o.status),
               children: [
-                AmountText('${formatThousands(o.quantity)} ${o.unit}'),
-                CardText('Kampanye: ${o.campaignTitle}'),
-                CardText('Diajukan ${formatDateTime(o.createdAt)}', muted: true),
-                if ((o.note ?? '').isNotEmpty) CardText('Catatan: ${o.note}'),
+                AmountText('${formatThousands(o.quantity)} ${o.unit} ${o.itemName}'),
+                if (o.campaignTitle.isNotEmpty)
+                  CardText(o.campaignTitle, bold: true),
+                CardText(
+                  'Ref ${_shortOfferRef(o.id)} · Kondisi: ${o.itemCondition.isEmpty ? '-' : o.itemCondition}',
+                  muted: true,
+                ),
+                CardText(
+                  'Diajukan ${formatDateTime(o.createdAt)}',
+                  muted: true,
+                ),
+                if ((o.note ?? '').isNotEmpty)
+                  CardText('Keterangan: ${o.note}'),
+                if (o.status == GoodsOfferStatus.rejected &&
+                    (o.rejectionReason ?? '').isNotEmpty)
+                  CardText(
+                    'Alasan ditolak: ${o.rejectionReason}',
+                    color: AppColors.danger,
+                  ),
+                if (bundle.photoUrls.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 92,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: bundle.photoUrls.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) => ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          bundle.photoUrls[i],
+                          width: 92,
+                          height: 92,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 92,
+                            height: 92,
+                            color: AppColors.primaryLight,
+                            alignment: Alignment.center,
+                            child: const Icon(
+                              Icons.broken_image_outlined,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
-            InfoCard(
-              title: 'Langkah berikutnya',
+            if (h != null)
+              InfoCard(
+                title: 'Serah terima',
+                titleSize: 16,
+                children: [
+                  if (h.scheduledAt != null)
+                    CardText('${formatDateTime(h.scheduledAt)} WIB', bold: true),
+                  if (h.location.isNotEmpty) CardText(h.location),
+                  if ((h.notes ?? '').isNotEmpty)
+                    CardText(h.notes!, muted: true),
+                  if (h.receivedAt != null)
+                    CardText(
+                      'Diterima pada ${formatDateTime(h.receivedAt)} WIB',
+                      color: AppColors.success,
+                    )
+                  else
+                    const CardText(
+                      'Lokasi dan jadwal serah terima dari penggalang.',
+                      muted: true,
+                    ),
+                  if ((bundle.receiptPhotoUrl ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.network(
+                        bundle.receiptPhotoUrl!,
+                        height: 140,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            const InfoCard(
+              title: 'Perjalanan tawaran',
               titleSize: 16,
-              children: [CardText(_nextStep(o.status))],
+              children: [
+                CardText(
+                  'Tawaran dikirim → Disetujui → Dijadwalkan → Diterima',
+                  bold: true,
+                ),
+                CardText(
+                  'Jumlah terkumpul baru bertambah setelah penggalang '
+                  'mengonfirmasi penerimaan.',
+                  muted: true,
+                ),
+              ],
             ),
+            if (bundle.campaign != null)
+              InfoCard(
+                title: 'Kampanye terkait',
+                titleSize: 16,
+                children: [
+                  CardText(bundle.campaign!.title, muted: true),
+                  CardButton(
+                    label: 'Lihat Kampanye',
+                    onPressed: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.campaignDetail,
+                      arguments: bundle.campaign,
+                    ),
+                  ),
+                ],
+              ),
           ],
         );
       },

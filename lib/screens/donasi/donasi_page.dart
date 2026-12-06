@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
-import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/async_states.dart';
-import 'package:itsbisa/widgets/campaign_card.dart';
+import 'package:itsbisa/widgets/campaign_explore_lists.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 
 /// Tab Donasi = Figma S02.02 "Temukan Kampanye" dan S02.03 "Hasil Pencarian" (F03).
@@ -34,7 +34,8 @@ class _DonasiPageState extends State<DonasiPage>
   late String _query = widget.initialQuery.trim();
   List<CampaignCategory> _categories = const [];
   String? _categoryId;
-  late Future<List<Campaign>> _future = _load();
+  String _typeFilter = 'all';
+  late Future<(List<Campaign>, Map<String, GoodsNeed>)> _future = _load();
 
   @override
   void initState() {
@@ -62,11 +63,18 @@ class _DonasiPageState extends State<DonasiPage>
     super.dispose();
   }
 
-  Future<List<Campaign>> _load() => CampaignService.fetchCampaigns(
-    search: _query,
-    categoryId: _categoryId,
-    limit: 50,
-  );
+  Future<(List<Campaign>, Map<String, GoodsNeed>)> _load() async {
+    final items = await CampaignService.fetchExploreCampaigns(
+      search: _query,
+      categoryId: _categoryId,
+      campaignType: _typeFilter,
+      statuses: const [CampaignStatus.active, CampaignStatus.reported],
+      limit: 50,
+    );
+    final goodsIds = [for (final c in items) if (!c.isMoney) c.id];
+    final needs = await CampaignService.fetchPrimaryGoodsNeeds(goodsIds);
+    return (items, needs);
+  }
 
   Future<void> _reload() async {
     setState(() => _future = _load());
@@ -86,7 +94,7 @@ class _DonasiPageState extends State<DonasiPage>
   Future<void> _open(Campaign c, {bool donate = false}) async {
     await Navigator.pushNamed(
       context,
-      donate ? AppRoutes.donationForm : AppRoutes.campaignDetail,
+      resolveCampaignCardRoute(c, donate: donate),
       arguments: c,
     );
     if (mounted) _reload();
@@ -114,6 +122,13 @@ class _DonasiPageState extends State<DonasiPage>
                 : null,
           ),
         ),
+        _TypeFilterChips(
+          value: _typeFilter,
+          onChanged: (type) {
+            setState(() => _typeFilter = type);
+            _reload();
+          },
+        ),
         _CategoryChips(
           categories: _categories,
           selectedId: _categoryId,
@@ -126,17 +141,8 @@ class _DonasiPageState extends State<DonasiPage>
           ItsHeadline(
             'Hasil untuk “$_query”',
             subtitle: 'Kampanye yang sesuai dengan pencarian Anda.',
-          )
-        else
-          const Text(
-            'Kampanye aktif',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
           ),
-        FutureBuilder<List<Campaign>>(
+        FutureBuilder<(List<Campaign>, Map<String, GoodsNeed>)>(
           future: _future,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done && !snap.hasData) {
@@ -148,11 +154,33 @@ class _DonasiPageState extends State<DonasiPage>
             if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _reload);
             }
-            final items = snap.data!;
+            final (items, goodsNeeds) = snap.data!;
+            final money = [
+              for (final c in items)
+                if (c.isMoney) c,
+            ];
+            final goods = [
+              for (final c in items)
+                if (!c.isMoney) c,
+            ];
             return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (items.isNotEmpty)
-                  _CampaignGrid(campaigns: items, onOpen: _open),
+                if (money.isNotEmpty) ...[
+                  const CampaignListSubheader('Bantuan Dana'),
+                  const SizedBox(height: 10),
+                  HorizontalMoneyCampaignList(campaigns: money, onOpen: _open),
+                  if (goods.isNotEmpty) const SizedBox(height: 20),
+                ],
+                if (goods.isNotEmpty) ...[
+                  const CampaignListSubheader('Bantuan Barang'),
+                  const SizedBox(height: 10),
+                  VerticalGoodsCampaignList(
+                    campaigns: goods,
+                    goodsNeeds: goodsNeeds,
+                    onOpen: _open,
+                  ),
+                ],
                 if (searching || items.isEmpty) ...[
                   const SizedBox(height: 16),
                   InfoCard(
@@ -178,38 +206,6 @@ class _DonasiPageState extends State<DonasiPage>
   }
 }
 
-/// Kartu kampanye dua kolom, sama seperti kartu di Home.
-class _CampaignGrid extends StatelessWidget {
-  const _CampaignGrid({required this.campaigns, required this.onOpen});
-
-  final List<Campaign> campaigns;
-  final void Function(Campaign c, {bool donate}) onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = (constraints.maxWidth - 8) / 2;
-        return Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final c in campaigns)
-              CampaignCard(
-                campaign: c,
-                width: width,
-                onTap: () => onOpen(c),
-                onDonate: c.acceptsDonation
-                    ? () => onOpen(c, donate: true)
-                    : null,
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _CategoryChips extends StatelessWidget {
   const _CategoryChips({
     required this.categories,
@@ -223,29 +219,6 @@ class _CategoryChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget chip(String label, String? id) {
-      final selected = selectedId == id;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: selected,
-          onSelected: (_) => onSelected(id),
-          showCheckmark: false,
-          selectedColor: AppColors.primary,
-          backgroundColor: AppColors.surface,
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          labelStyle: TextStyle(
-            fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimary,
-          ),
-        ),
-      );
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -262,12 +235,83 @@ class _CategoryChips extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              chip('Semua', null),
-              for (final c in categories) chip(c.name, c.id),
+              _ExploreChoiceChip(
+                label: 'Semua',
+                selected: selectedId == null,
+                onTap: () => onSelected(null),
+              ),
+              for (final c in categories)
+                _ExploreChoiceChip(
+                  label: c.name,
+                  selected: selectedId == c.id,
+                  onTap: () => onSelected(c.id),
+                ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _TypeFilterChips extends StatelessWidget {
+  const _TypeFilterChips({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _options = [
+    ('all', 'Semua'),
+    ('money', 'Dana'),
+    ('goods', 'Barang'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (final (key, label) in _options)
+          _ExploreChoiceChip(
+            label: label,
+            selected: value == key,
+            onTap: () => onChanged(key),
+          ),
+      ],
+    );
+  }
+}
+
+class _ExploreChoiceChip extends StatelessWidget {
+  const _ExploreChoiceChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onTap(),
+        showCheckmark: false,
+        selectedColor: AppColors.primary,
+        backgroundColor: AppColors.surface,
+        side: BorderSide.none,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        labelStyle: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: selected ? Colors.white : AppColors.textPrimary,
+        ),
+      ),
     );
   }
 }

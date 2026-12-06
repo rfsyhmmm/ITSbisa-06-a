@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
+import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_card.dart';
+import 'package:itsbisa/widgets/campaign_explore_lists.dart';
 import 'package:itsbisa/widgets/section_header.dart';
 
 /// Home sesuai Figma. Data kampanye dari Supabase (RPC get_campaigns).
@@ -38,14 +40,29 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
   @override
   Future<void> refreshVisibleData() => _refresh();
 
-  late Future<(List<Campaign>, List<Campaign>)> _future = _load();
+  late Future<_HomeData> _future = _load();
 
-  Future<(List<Campaign>, List<Campaign>)> _load() async {
-    final results = await Future.wait([
-      CampaignService.fetchCampaigns(urgentOnly: true, limit: 10),
-      CampaignService.fetchCampaigns(limit: 10),
-    ]);
-    return (results[0], results[1]);
+  Future<_HomeData> _load() async {
+    final (urgent, activeMoney, activeGoods) = await (
+      CampaignService.fetchExploreCampaigns(urgentOnly: true, limit: 10),
+      CampaignService.fetchCampaigns(limit: 3),
+      CampaignService.fetchGoodsCampaigns(
+        statuses: const [CampaignStatus.active],
+        limit: 2,
+      ),
+    ).wait;
+    final goodsIds = [
+      for (final c in urgent)
+        if (!c.isMoney) c.id,
+      for (final c in activeGoods) c.id,
+    ];
+    final needs = await CampaignService.fetchPrimaryGoodsNeeds(goodsIds);
+    return _HomeData(
+      urgent: urgent,
+      activeMoney: activeMoney,
+      activeGoods: activeGoods,
+      goodsNeeds: needs,
+    );
   }
 
   Future<void> _refresh() async {
@@ -53,10 +70,10 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
     await _future;
   }
 
-  Future<void> _openDetail(Campaign campaign) async {
+  Future<void> _open(Campaign campaign, {bool donate = false}) async {
     await Navigator.pushNamed(
       context,
-      AppRoutes.campaignDetail,
+      resolveCampaignCardRoute(campaign, donate: donate),
       arguments: campaign,
     );
     if (mounted) _refresh(); // perolehan bisa berubah setelah berdonasi
@@ -79,11 +96,14 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _refresh,
-        child: FutureBuilder<(List<Campaign>, List<Campaign>)>(
+        child: FutureBuilder<_HomeData>(
           future: _future,
           builder: (context, snap) {
-            final urgent = snap.data?.$1 ?? const <Campaign>[];
-            final active = snap.data?.$2 ?? const <Campaign>[];
+            final data = snap.data;
+            final urgent = data?.urgent ?? const <Campaign>[];
+            final activeMoney = data?.activeMoney ?? const <Campaign>[];
+            final activeGoods = data?.activeGoods ?? const <Campaign>[];
+            final goodsNeeds = data?.goodsNeeds ?? const <String, GoodsNeed>{};
             final loading =
                 snap.connectionState != ConnectionState.done && !snap.hasData;
             return ListView(
@@ -137,9 +157,10 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                   const SectionHeader(title: 'Kampanye Mendesak'),
                   _HorizontalCampaigns(
                     campaigns: urgent,
+                    goodsNeeds: goodsNeeds,
                     loading: loading,
                     emptyText: 'Belum ada kampanye mendesak.',
-                    onTap: _openDetail,
+                    onTap: (c) => _open(c),
                   ),
                 ],
                 SectionHeader(
@@ -181,13 +202,47 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                     title: 'Kampanye Aktif',
                     onSeeAll: onOpenDonasiTab,
                   ),
-                  _HorizontalCampaigns(
-                    campaigns: active,
-                    loading: loading,
-                    emptyText: 'Belum ada kampanye aktif.',
-                    onTap: _openDetail,
-                    showDonate: true,
-                  ),
+                  if (loading && activeMoney.isEmpty && activeGoods.isEmpty)
+                    const SizedBox(
+                      height: 220,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (activeMoney.isEmpty && activeGoods.isEmpty)
+                    const SizedBox(
+                      height: 80,
+                      child: Center(
+                        child: Text(
+                          'Belum ada kampanye aktif.',
+                          style: TextStyle(color: AppColors.textSecondary),
+                        ),
+                      ),
+                    )
+                  else ...[
+                    if (activeMoney.isNotEmpty) ...[
+                      const CampaignListSubheader(
+                        'Bantuan Dana',
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      ),
+                      HorizontalMoneyCampaignList(
+                        campaigns: activeMoney,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        onOpen: _open,
+                      ),
+                      if (activeGoods.isNotEmpty) const SizedBox(height: 20),
+                    ],
+                    if (activeGoods.isNotEmpty) ...[
+                      const CampaignListSubheader(
+                        'Bantuan Barang',
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      ),
+                      VerticalGoodsCampaignList(
+                        campaigns: activeGoods,
+                        goodsNeeds: goodsNeeds,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        onOpen: _open,
+                      ),
+                    ],
+                  ],
                 ],
                 const SizedBox(height: 24),
               ],
@@ -199,28 +254,42 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
   }
 }
 
+class _HomeData {
+  const _HomeData({
+    required this.urgent,
+    required this.activeMoney,
+    required this.activeGoods,
+    required this.goodsNeeds,
+  });
+
+  final List<Campaign> urgent;
+  final List<Campaign> activeMoney;
+  final List<Campaign> activeGoods;
+  final Map<String, GoodsNeed> goodsNeeds;
+}
+
 class _HorizontalCampaigns extends StatelessWidget {
   const _HorizontalCampaigns({
     required this.campaigns,
+    required this.goodsNeeds,
     required this.onTap,
-    this.showDonate = false,
     this.loading = false,
     this.emptyText = '',
   });
 
   final List<Campaign> campaigns;
+  final Map<String, GoodsNeed> goodsNeeds;
   final void Function(Campaign) onTap;
-  final bool showDonate;
   final bool loading;
   final String emptyText;
 
   @override
   Widget build(BuildContext context) {
-    final height = showDonate ? 310.0 : 260.0;
+    const height = 300.0;
     if (loading && campaigns.isEmpty) {
-      return SizedBox(
+      return const SizedBox(
         height: height,
-        child: const Center(child: CircularProgressIndicator()),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
     if (campaigns.isEmpty) {
@@ -246,8 +315,8 @@ class _HorizontalCampaigns extends StatelessWidget {
           return CampaignCard(
             campaign: c,
             width: 190,
+            goodsSummary: goodsNeeds[c.id],
             onTap: () => onTap(c),
-            onDonate: showDonate ? () => onTap(c) : null,
           );
         },
       ),
