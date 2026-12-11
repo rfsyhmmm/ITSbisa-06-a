@@ -16,8 +16,8 @@ class BadgeService {
 
   static SupabaseClient get _db => Supabase.instance.client;
 
-  /// Memuat seluruh lencana aktif, status kepemilikan pengguna, dan jumlah
-  /// donasi berhasil sebagai dasar progres menuju lencana berikutnya.
+  /// Memuat katalog aktif dan koleksi pengguna serta menghitung pencapaian
+  /// berdasarkan donasi dana yang dibayar dan donasi barang yang diterima.
   static Future<BadgesOverview> fetchMyBadges() async {
     final uid = _db.auth.currentUser?.id;
     if (uid == null) {
@@ -72,8 +72,8 @@ class BadgeService {
         ),
     ];
 
-    return BadgesOverview(
-      badges: badges,
+    return BadgesOverview.withDonationMilestones(
+      catalog: badges,
       moneyDonationCount: paidMoneyRows.length,
       goodsDonationCount: receivedGoodsRows.length,
     );

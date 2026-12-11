@@ -5,6 +5,7 @@ import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/models/profile_data.dart';
 import 'package:itsbisa/screens/profil/profil_page.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/widgets/primary_button.dart';
 
 void main() {
   testWidgets('Admin loaded from profile can open named admin route', (
@@ -77,6 +78,30 @@ void main() {
     );
 
     expect(find.text('Perubahan berhasil disimpan'), findsOneWidget);
+  });
+
+  testWidgets('Lihat Lencana opens the donor badges route', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: const ProfilPage(),
+        routes: {
+          AppRoutes.badges: (_) =>
+              const Scaffold(body: Text('Daftar lencana uji')),
+        },
+      ),
+    );
+
+    final button = find.text('Lihat Lencana');
+    final primaryButton = find.ancestor(
+      of: button,
+      matching: find.byType(PrimaryButton),
+    );
+    expect(tester.widget<PrimaryButton>(primaryButton).height, 46);
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Daftar lencana uji'), findsOneWidget);
   });
 
   testWidgets('Ubah Profil updates name and shows saved feedback', (
