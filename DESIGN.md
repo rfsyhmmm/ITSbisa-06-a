@@ -13,11 +13,11 @@ Kalau butuh warna atau komponen baru, tambahkan di sana dulu, lalu catat di file
 
 | Nama di kode | Hex | Dipakai untuk |
 |---|---|---|
-| `AppColors.primary` | `#0CC0D9` (BiruMuda/B300) | Tombol utama, menu bawah aktif, progress bar, gelombang |
+| `AppColors.primary` | `#0CC0D9` (BiruMuda/B300) | Tombol utama termasuk **Donasi**, menu bawah aktif, progress bar, gelombang |
 | `AppColors.primaryDark` | `#089EB3` | Teks feedback tersimpan di halaman Profil |
 | `AppColors.primaryLight` | `#E7F9FB` | Latar Login/Register/Splash, latar ikon |
 | `AppColors.avatarLight` | `#9CE7F2` | Latar lingkaran avatar default di halaman Profil |
-| `AppColors.navy` | `#0B2A5B` | Logo, tombol **Donasi** di detail kampanye, ikon header |
+| `AppColors.navy` | `#0B2A5B` | Logo dan ikon header |
 | `AppColors.background` | `#F7FBFC` | Latar halaman umum |
 | `AppColors.surface` | `#FFFFFF` | Kartu, kolom input, AppBar |
 | `AppColors.textPrimary` | `#1F2933` | Teks utama |
@@ -62,7 +62,7 @@ jadi emulator perlu internet.
 
 | Komponen | File | Contoh pemakaian |
 |---|---|---|
-| Tombol utama | `primary_button.dart` | `PrimaryButton(label: 'Donasi', onPressed: ...)`; tombol navy: `color: AppColors.navy` |
+| Tombol utama | `primary_button.dart` | `PrimaryButton(label: 'Donasi', onPressed: ...)` |
 | Kolom input + label | `app_text_field.dart` | `AppTextField(label: 'Email ITS', hint: 'Your email')`; password: `isPassword: true` |
 | Kartu kampanye | `campaign_card.dart` | `CampaignCard(campaign: c, onTap: ..., onDonate: ...)` |
 | Judul bagian | `section_header.dart` | `SectionHeader(title: 'Kampanye Aktif', onSeeAll: ...)` |
