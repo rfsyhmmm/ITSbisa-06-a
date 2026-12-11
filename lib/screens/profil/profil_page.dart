@@ -60,6 +60,7 @@ class _ProfilPageState extends State<ProfilPage>
   late bool _showSavedFeedback = widget.initialSavedFeedback;
   bool _loading = false;
   bool _profileLoaded = false;
+  int _profileLoadVersion = 0;
   Object? _loadError;
 
   @override
@@ -92,6 +93,7 @@ class _ProfilPageState extends State<ProfilPage>
       return;
     }
 
+    final loadVersion = ++_profileLoadVersion;
     setState(() {
       _loading = !_profileLoaded;
       _loadError = null;
@@ -104,32 +106,37 @@ class _ProfilPageState extends State<ProfilPage>
               await CampaignService.fetchMyProfile(),
               email: user?.email ?? '-',
             );
-      if (!mounted) return;
+      if (!mounted || loadVersion != _profileLoadVersion) return;
       setState(() {
         _data = loaded;
         _profileLoaded = true;
+        _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _loadError = e);
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      if (!mounted || loadVersion != _profileLoadVersion) return;
+      setState(() {
+        _loadError = e;
+        _loading = false;
+      });
     }
   }
 
   Future<void> _openEditProfile() async {
-    // Integrasi nanti: teruskan `onSaveProfile: CampaignService.updateProfileName`.
+    final hasSession = _safeCurrentUser() != null;
     final updatedName = await EditProfileSheet.show(
       context,
       initialName: _data.fullName,
       email: _data.email,
-      onSave: widget.onSaveProfile,
+      onSave:
+          widget.onSaveProfile ??
+          (hasSession ? CampaignService.updateProfileName : null),
     );
     if (updatedName == null || !mounted) return;
     setState(() {
       _data = _data.copyWith(fullName: updatedName);
       _showSavedFeedback = true;
     });
+    if (hasSession && widget.onLoadProfile == null) await _loadProfile();
   }
 
   Future<void> _openEditPayout() async {

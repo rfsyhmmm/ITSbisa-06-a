@@ -387,7 +387,9 @@ class CampaignService {
     await _db
         .from('profiles')
         .update({'full_name': fullName.trim()})
-        .eq('id', _uid);
+        .eq('id', _uid)
+        .select('id')
+        .single();
   }
 
   static Future<void> updatePayout({
