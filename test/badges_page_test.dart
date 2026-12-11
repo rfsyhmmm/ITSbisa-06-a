@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:itsbisa/models/badge.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/profil/badges_page.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
+import 'package:itsbisa/widgets/its_ui.dart';
 
 void main() {
   group('BadgeItem & BadgesOverview', () {
@@ -123,7 +125,7 @@ void main() {
         ),
       );
 
-      expect(find.text('Lencana'), findsOneWidget);
+      expect(find.text('Detail Lencana'), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Memuat lencana Anda...'), findsOneWidget);
 
@@ -137,7 +139,9 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('shows empty state when no active badges exist', (tester) async {
+    testWidgets('shows the default detail when the catalog is empty', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: BadgesPage(
@@ -151,10 +155,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('Belum ada lencana yang tersedia saat ini.'),
-        findsOneWidget,
-      );
+      expect(find.text('LENCANA DONATUR'), findsOneWidget);
+      expect(find.text('Partisipasi yang bermakna'), findsOneWidget);
+      expect(find.text('Cara memperoleh'), findsOneWidget);
+      expect(find.text('Yang dihitung'), findsOneWidget);
+      expect(find.text('Koleksi Anda'), findsOneWidget);
+      expect(find.textContaining('Setiap jenis lencana diberikan'), findsOneWidget);
     });
 
     testWidgets('shows error state and retries successfully', (tester) async {
@@ -194,12 +200,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(attempts, 2);
-      expect(find.text('Langkah Pertama'), findsNWidgets(2));
+      expect(find.text('Yang dihitung'), findsOneWidget);
+      expect(find.text('Langkah Pertama'), findsNothing);
+      expect(find.textContaining('Setiap jenis lencana diberikan'), findsOneWidget);
     });
 
-    testWidgets('renders earned badges, locked badges, and next badge progress', (
+    testWidgets('collection contains only earned badges and hides Yang dihitung', (
       tester,
     ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(800, 1200);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
       final overview = BadgesOverview(
         badges: [
           BadgeItem(
@@ -219,6 +232,14 @@ void main() {
             metricType: BadgeMetricType.totalCount,
             threshold: 5,
           ),
+          BadgeItem(
+            id: 'b3',
+            slug: 'barang-pertama',
+            name: 'Donasi Barang Pertama',
+            metricType: BadgeMetricType.goodsCount,
+            threshold: 1,
+            awardedAt: DateTime(2026, 11, 21),
+          ),
         ],
         moneyDonationCount: 2,
         goodsDonationCount: 1,
@@ -229,33 +250,90 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('1 dari 2 lencana diperoleh'), findsOneWidget);
-      expect(find.text('PROGRES MENUJU LENCANA BERIKUTNYA'), findsOneWidget);
-      expect(find.text('60%'), findsOneWidget);
-      expect(find.text('3 dari 5 donasi berhasil'), findsNWidgets(2));
-      expect(find.text('Kurang 2 lagi'), findsOneWidget);
-      expect(find.text('Donatur Pemula'), findsOneWidget);
-      expect(find.text('Diperoleh 20 Nov 2026'), findsOneWidget);
-      expect(find.text('Diperoleh'), findsOneWidget);
-      expect(find.text('Belum diperoleh'), findsOneWidget);
+      expect(find.text('Yang dihitung'), findsNothing);
+      final collection = find.ancestor(
+        of: find.text('Koleksi Anda'),
+        matching: find.byType(InfoCard),
+      );
+      expect(
+        find.descendant(of: collection, matching: find.text('Donatur Pemula')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: collection,
+          matching: find.text('Donasi Barang Pertama'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: collection, matching: find.text('Sahabat Peduli')),
+        findsNothing,
+      );
+      expect(find.textContaining('Diperoleh '), findsNothing);
+      expect(find.text('Diperoleh'), findsNWidgets(2));
     });
 
-    testWidgets('renders completion state when all badges are earned', (
+    testWidgets('refresh moves a newly earned badge into the collection', (
       tester,
     ) async {
+      const badge = BadgeItem(
+        id: 'b1',
+        slug: 'first',
+        name: 'Donatur Pemula',
+        metricType: BadgeMetricType.totalCount,
+        threshold: 1,
+      );
+      var hasEarnedBadge = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BadgesPage(
+            onLoadBadges: () async => BadgesOverview(
+              badges: [
+                hasEarnedBadge
+                    ? badge.copyWith(awardedAt: DateTime(2026, 11, 20))
+                    : badge,
+              ],
+              moneyDonationCount: hasEarnedBadge ? 1 : 0,
+              goodsDonationCount: 0,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yang dihitung'), findsOneWidget);
+      expect(find.text('Donatur Pemula'), findsNothing);
+
+      hasEarnedBadge = true;
+      await tester.drag(find.byType(ListView), const Offset(0, 360));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yang dihitung'), findsNothing);
+      expect(find.text('Donatur Pemula'), findsOneWidget);
+    });
+
+    testWidgets('renders the bundled first money donation badge', (
+      tester,
+    ) async {
+      const assetPath = 'assets/images/badge_first_money_donation.png';
+      final asset = await tester.runAsync(() => rootBundle.load(assetPath));
+      expect(asset?.lengthInBytes, greaterThan(0));
       final overview = BadgesOverview(
         badges: [
           BadgeItem(
-            id: 'b1',
-            slug: 'first',
-            name: 'Donatur Pemula',
-            metricType: BadgeMetricType.totalCount,
+            id: 'b-money-first',
+            slug: 'donasi-dana-pertama',
+            name: 'Donasi Dana Pertama',
+            iconPath: assetPath,
+            metricType: BadgeMetricType.moneyCount,
             threshold: 1,
             awardedAt: DateTime(2026, 11, 20),
           ),
         ],
-        moneyDonationCount: 3,
-        goodsDonationCount: 2,
+        moneyDonationCount: 1,
+        goodsDonationCount: 0,
       );
 
       await tester.pumpWidget(
@@ -263,8 +341,55 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Semua lencana telah diperoleh!'), findsOneWidget);
-      expect(find.text('PROGRES MENUJU LENCANA BERIKUTNYA'), findsNothing);
+      expect(find.text('Donasi Dana Pertama'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image && widget.image == const AssetImage(assetPath),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('return action remains reachable on a small screen', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 500);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.pushNamed(context, AppRoutes.badges),
+                child: const Text('Lihat Lencana'),
+              ),
+            ),
+          ),
+          routes: {
+            AppRoutes.badges: (_) => BadgesPage(
+              onLoadBadges: () async => const BadgesOverview(
+                badges: [],
+                moneyDonationCount: 0,
+                goodsDonationCount: 0,
+              ),
+            ),
+          },
+        ),
+      );
+      await tester.tap(find.text('Lihat Lencana'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detail Lencana'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      final button = find.text('Kembali ke Koleksi');
+      await tester.scrollUntilVisible(button, 150);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Lihat Lencana'), findsOneWidget);
     });
 
     test('AppRoutes.badges constant matches /profil/lencana', () {

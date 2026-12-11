@@ -492,6 +492,12 @@ class _DonorBadgesCard extends StatelessWidget {
               ],
             ),
           ],
+          const SizedBox(height: 16),
+          PrimaryButton(
+            label: 'Lihat Lencana',
+            height: 46,
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.badges),
+          ),
         ],
       ),
     );

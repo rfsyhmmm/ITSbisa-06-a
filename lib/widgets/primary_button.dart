@@ -14,7 +14,7 @@ class PrimaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool isLoading;
-  final Color? color; // isi AppColors.navy untuk tombol Donasi
+  final Color? color;
   final double height;
 
   @override

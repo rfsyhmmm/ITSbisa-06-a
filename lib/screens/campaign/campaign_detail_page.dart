@@ -152,7 +152,6 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
                     padding: const EdgeInsets.all(16),
                     child: PrimaryButton(
                       label: 'Donasi',
-                      color: AppColors.navy,
                       onPressed: () => _go(AppRoutes.donationForm, c),
                     ),
                   ),

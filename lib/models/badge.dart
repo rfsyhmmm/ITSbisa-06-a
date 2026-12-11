@@ -9,8 +9,7 @@ class BadgeMetricType {
   static const totalCount = 'total_count';
 }
 
-/// Model lencana donatur dari tabel `public.badges` digabung dengan
-/// status kepemilikan pengguna dari `public.user_badges`.
+/// Definisi lencana donatur dan status kepemilikannya.
 class BadgeItem {
   const BadgeItem({
     required this.id,
@@ -23,7 +22,8 @@ class BadgeItem {
     this.isActive = true,
     this.createdAt,
     this.awardedAt,
-  });
+    bool isEarned = false,
+  }) : isEarned = isEarned || awardedAt != null;
 
   final String id;
   final String slug;
@@ -35,8 +35,7 @@ class BadgeItem {
   final bool isActive;
   final DateTime? createdAt;
   final DateTime? awardedAt;
-
-  bool get isEarned => awardedAt != null;
+  final bool isEarned;
 
   /// Menghitung progres saat ini sesuai logika `itsbisa_private.refresh_user_badges`.
   int currentProgress({required int moneyCount, required int goodsCount}) =>
@@ -88,7 +87,7 @@ class BadgeItem {
     return '$capped dari $threshold $metricUnitLabel';
   }
 
-  BadgeItem copyWith({DateTime? awardedAt}) => BadgeItem(
+  BadgeItem copyWith({DateTime? awardedAt, bool? isEarned}) => BadgeItem(
     id: id,
     slug: slug,
     name: name,
@@ -99,6 +98,7 @@ class BadgeItem {
     isActive: isActive,
     createdAt: createdAt,
     awardedAt: awardedAt ?? this.awardedAt,
+    isEarned: isEarned ?? this.isEarned,
   );
 
   factory BadgeItem.fromMap(Map<String, dynamic> m, {DateTime? awardedAt}) {
@@ -127,6 +127,57 @@ class BadgesOverview {
     required this.goodsDonationCount,
   });
 
+  /// Memakai aturan bawaan ketika katalog belum memuat jenis lencana tersebut.
+  factory BadgesOverview.withDonationMilestones({
+    required List<BadgeItem> catalog,
+    required int moneyDonationCount,
+    required int goodsDonationCount,
+  }) {
+    final configuredMilestones = {
+      for (final badge in catalog) (badge.metricType, badge.threshold),
+    };
+
+    return BadgesOverview(
+      badges: [
+        ...catalog,
+        for (final badge in _donationMilestones)
+          if (!configuredMilestones.contains((
+            badge.metricType,
+            badge.threshold,
+          )))
+            badge.copyWith(
+              isEarned:
+                  badge.currentProgress(
+                    moneyCount: moneyDonationCount,
+                    goodsCount: goodsDonationCount,
+                  ) >=
+                  badge.threshold,
+            ),
+      ],
+      moneyDonationCount: moneyDonationCount,
+      goodsDonationCount: goodsDonationCount,
+    );
+  }
+
+  static const _donationMilestones = [
+    BadgeItem(
+      id: 'local:donasi-barang-pertama',
+      slug: 'donasi-barang-pertama',
+      name: 'Donasi Barang Pertama',
+      description: 'Selesaikan satu donasi barang hingga diterima penggalang.',
+      metricType: BadgeMetricType.goodsCount,
+      threshold: 1,
+    ),
+    BadgeItem(
+      id: 'local:donasi-5-kali',
+      slug: 'donasi-5-kali',
+      name: '5 Kali Donasi',
+      description: 'Selesaikan lima donasi dana atau barang secara total.',
+      metricType: BadgeMetricType.totalCount,
+      threshold: 5,
+    ),
+  ];
+
   final List<BadgeItem> badges;
   final int moneyDonationCount;
   final int goodsDonationCount;
@@ -140,6 +191,8 @@ class BadgesOverview {
     list.sort((a, b) {
       final da = a.awardedAt;
       final db = b.awardedAt;
+      if (da == null && db != null) return 1;
+      if (da != null && db == null) return -1;
       if (da != null && db != null) {
         final cmp = db.compareTo(da);
         if (cmp != 0) return cmp;
@@ -189,9 +242,8 @@ class BadgesOverview {
     final threshCmp = a.threshold.compareTo(b.threshold);
     if (threshCmp != 0) return threshCmp;
 
-    final metricCmp = _metricOrder(a.metricType).compareTo(
-      _metricOrder(b.metricType),
-    );
+    final metricCmp = _metricOrder(a.metricType)
+        .compareTo(_metricOrder(b.metricType));
     if (metricCmp != 0) return metricCmp;
 
     return a.name.toLowerCase().compareTo(b.name.toLowerCase());

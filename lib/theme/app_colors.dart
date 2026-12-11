@@ -10,7 +10,7 @@ class AppColors {
   static const primaryDark = Color(0xFF089EB3); // teks feedback tersimpan
   static const primaryLight = Color(0xFFE7F9FB); // latar halaman Canonical UI
   static const avatarLight = Color(0xFF9CE7F2); // latar lingkaran avatar profil
-  static const navy = Color(0xFF0B2A5B); // tombol Donasi di detail kampanye
+  static const navy = Color(0xFF0B2A5B); // logo dan ikon header
   static const background = Color(0xFFF7FBFC);
   static const surface = Colors.white;
   static const textPrimary = Color(0xFF1F2933);
