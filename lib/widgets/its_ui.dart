@@ -7,14 +7,15 @@ import 'package:itsbisa/widgets/primary_button.dart';
 /// latar biru muda, kartu putih bersudut 16, label kecil biru (overline),
 /// judul halaman navy rata kiri, tombol utama biru penuh di bawah.
 
-/// Kerangka halaman: AppBar putih + judul navy rata kiri, isi dalam ListView
-/// berlatar biru muda, dengan area aksi tetap di atas atau bawah (opsional).
+/// Kerangka halaman dengan AppBar putih, isi berlatar biru muda, dan area aksi
+/// opsional yang menempel saat digulir atau tetap di bawah halaman.
 class ItsPage extends StatelessWidget {
   const ItsPage({
     super.key,
     required this.title,
     required this.children,
-    this.top,
+    this.intro,
+    this.pinnedAction,
     this.bottom,
     this.onRefresh,
     this.actions,
@@ -22,31 +23,53 @@ class ItsPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
-  final Widget? top;
+  final Widget? intro;
+  final Widget? pinnedAction;
   final Widget? bottom; // biasanya PrimaryButton
   final Future<void> Function()? onRefresh;
   final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
-    Widget body = ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: _withGaps(children),
-    );
+    const physics = AlwaysScrollableScrollPhysics();
+    final intro = this.intro;
+    final pinnedAction = this.pinnedAction;
+    Widget body = pinnedAction == null
+        ? ListView(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+            physics: physics,
+            children: _withGaps([?intro, ...children]),
+          )
+        : SafeArea(
+            top: false,
+            child: CustomScrollView(
+              physics: physics,
+              slivers: [
+                if (intro != null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                      child: intro,
+                    ),
+                  ),
+                PinnedHeaderSliver(
+                  child: ColoredBox(
+                    color: AppColors.primaryLight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: pinnedAction,
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  sliver: SliverList.list(children: _withGaps(children)),
+                ),
+              ],
+            ),
+          );
     if (onRefresh != null) {
       body = RefreshIndicator(onRefresh: onRefresh!, child: body);
-    }
-    if (top != null) {
-      body = SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            top!,
-            Expanded(child: body),
-          ],
-        ),
-      );
     }
 
     return Scaffold(
