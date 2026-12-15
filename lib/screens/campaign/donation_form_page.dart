@@ -27,8 +27,10 @@ class DonationFormPage extends StatefulWidget {
 class _DonationFormPageState extends State<DonationFormPage> {
   final _message = TextEditingController();
   int? _amount;
+  String? _amountError;
   bool _anonymous = false;
   bool _loading = false;
+  bool _pickingAmount = false;
   String? _requestId;
   String? _submittedPayload;
 
@@ -38,22 +40,47 @@ class _DonationFormPageState extends State<DonationFormPage> {
     super.dispose();
   }
 
+  String? _validateAmount(int? amount) {
+    if (amount == null) return 'Nominal donasi wajib dipilih';
+    if (amount <= 0) return 'Nominal donasi harus lebih dari Rp0';
+    if (amount < DonationService.minAmount) {
+      return 'Nominal donasi minimal ${formatRupiah(DonationService.minAmount)}';
+    }
+    if (amount > DonationService.maxAmount) {
+      return 'Nominal donasi maksimal ${formatRupiah(DonationService.maxAmount)}';
+    }
+    return null;
+  }
+
   Future<void> _pickAmount() async {
-    final value = await AmountSheet.show(context, initial: _amount);
-    if (value != null && mounted && !_loading) setState(() => _amount = value);
+    if (_loading || _pickingAmount || _requestId != null) return;
+    _pickingAmount = true;
+    try {
+      final value = await AmountSheet.show(context, initial: _amount);
+      if (value != null && mounted && !_loading) {
+        setState(() {
+          _amount = value;
+          _amountError = _validateAmount(value);
+        });
+      }
+    } finally {
+      _pickingAmount = false;
+    }
   }
 
   Future<void> _submit() async {
+    if (_loading) return;
     if (!widget.campaign.acceptsDonation) {
       showSnack(context, 'Kampanye tidak menerima donasi dana.');
       return;
     }
-    final amount = _amount;
-    if (amount == null) {
-      _pickAmount();
+    final amountError = _validateAmount(_amount);
+    if (amountError != null) {
+      setState(() => _amountError = amountError);
+      showSnack(context, amountError);
       return;
     }
-    if (_loading) return;
+    final amount = _amount!;
     final payload = '$amount|$_anonymous|${_message.text.trim()}';
     if (_requestId != null && payload != _submittedPayload) {
       showSnack(
@@ -118,8 +145,9 @@ class _DonationFormPageState extends State<DonationFormPage> {
               onTap: _loading || _requestId != null ? null : _pickAmount,
               borderRadius: BorderRadius.circular(12),
               child: InputDecorator(
-                decoration: const InputDecoration(
-                  suffixIcon: Icon(Icons.expand_more),
+                decoration: InputDecoration(
+                  suffixIcon: const Icon(Icons.expand_more),
+                  errorText: _amountError,
                 ),
                 child: Text(
                   _amount == null ? 'Pilih nominal' : formatRupiah(_amount!),

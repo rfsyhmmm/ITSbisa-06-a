@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
@@ -38,6 +39,8 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   final _unit = TextEditingController();
   final _description = TextEditingController();
   final List<GoodsNeedDraft> _needs = [];
+  bool _submitted = false;
+  bool _navigating = false;
 
   @override
   void initState() {
@@ -72,14 +75,30 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   bool get _formEmpty =>
       _name.text.trim().isEmpty &&
       _quantity.text.trim().isEmpty &&
-      _unit.text.trim().isEmpty;
+      _unit.text.trim().isEmpty &&
+      _description.text.trim().isEmpty;
 
-  String? _required(String? v) =>
-      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
+  String? _required(String? v, [String message = 'Wajib diisi']) =>
+      (v == null || v.trim().isEmpty) ? message : null;
+
+  String? _validateQuantity(String? v) {
+    final raw = (v ?? '').trim();
+    if (raw.isEmpty) return 'Jumlah barang wajib diisi';
+    final n = int.tryParse(raw);
+    if (n == null || n <= 0) {
+      return 'Jumlah barang harus berupa angka lebih dari 0';
+    }
+    if (n > 100000) return 'Jumlah barang maksimal 100.000';
+    return null;
+  }
 
   /// Memindahkan isi form ke daftar kebutuhan. Mengembalikan false jika belum valid.
   bool _addCurrent() {
-    if (!_formKey.currentState!.validate()) return false;
+    if (!_submitted) setState(() => _submitted = true);
+    if (!_formKey.currentState!.validate()) {
+      showSnack(context, 'Periksa kembali data kebutuhan barang');
+      return false;
+    }
     final name = _name.text.trim();
     final unit = _unit.text.trim();
     if (_needs.any(
@@ -104,12 +123,14 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
       for (final c in [_name, _quantity, _unit, _description]) {
         c.clear();
       }
+      _submitted = false;
     });
     _formKey.currentState!.reset();
     return true;
   }
 
-  void _continue() {
+  Future<void> _continue() async {
+    if (_navigating) return;
     final args = _args;
     if (args == null) {
       showSnack(context, 'Isi informasi kampanye terlebih dahulu');
@@ -119,28 +140,39 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
     // Isian yang belum ditambahkan ikut disimpan.
     if (!_formEmpty && !_addCurrent()) return;
     if (_needs.isEmpty) {
+      if (!_submitted) setState(() => _submitted = true);
+      _formKey.currentState!.validate();
       showSnack(context, 'Tambahkan minimal satu kebutuhan barang');
       return;
     }
-    Navigator.pushNamed(
-      context,
-      AppRoutes.submitReview,
-      arguments: SubmitReviewArgs(
-        draft: args.draft.withGoodsNeeds(List.of(_needs)),
-        categoryName: args.categoryName,
-        organizer: args.organizer,
-      ),
-    );
+    setState(() => _navigating = true);
+    try {
+      await Navigator.pushNamed(
+        context,
+        AppRoutes.submitReview,
+        arguments: SubmitReviewArgs(
+          draft: args.draft.withGoodsNeeds(List.of(_needs)),
+          categoryName: args.categoryName,
+          organizer: args.organizer,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Form(
       key: _formKey,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
       child: ItsPage(
         title: 'Kebutuhan Barang',
         bottom: PrimaryButton(
           label: 'Lanjutkan Pengajuan',
+          isLoading: _navigating,
           onPressed: _continue,
         ),
         children: [
@@ -159,19 +191,15 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                   hintText: 'Buku bacaan',
                   counterText: '',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Nama barang wajib diisi'),
               ),
               const FieldLabel('Jumlah yang dibutuhkan'),
               TextFormField(
                 controller: _quantity,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(hintText: '50'),
-                validator: (v) {
-                  final n = int.tryParse((v ?? '').trim());
-                  if (n == null || n <= 0) return 'Isi angka lebih dari 0';
-                  if (n > 100000) return 'Jumlah terlalu besar';
-                  return null;
-                },
+                validator: _validateQuantity,
               ),
               const FieldLabel('Satuan'),
               TextFormField(
@@ -181,7 +209,7 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                   hintText: 'Buku',
                   counterText: '',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Satuan barang wajib diisi'),
               ),
               const FieldLabel('Keterangan'),
               TextFormField(
