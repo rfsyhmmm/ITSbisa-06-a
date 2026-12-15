@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
+import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/admin_service.dart';
 import 'package:itsbisa/utils/formatters.dart';
@@ -28,7 +29,9 @@ class _AdminPageState extends State<AdminPage>
   late Future<(int, int)> _future = AdminService.fetchCounts();
 
   Future<void> _refresh() async {
-    setState(() => _future = AdminService.fetchCounts());
+    setState(() {
+      _future = AdminService.fetchCounts();
+    });
     await _future;
   }
 
@@ -107,12 +110,30 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
   @override
   Future<void> refreshVisibleData() => _refresh();
 
-  late Future<List<Campaign>> _future = AdminService.fetchPendingCampaigns();
+  late Future<(List<Campaign>, Map<String, List<GoodsNeed>>)> _future = _load();
+
+  Future<(List<Campaign>, Map<String, List<GoodsNeed>>)> _load() async {
+    final campaigns = await AdminService.fetchPendingCampaigns();
+    final needs = await AdminService.fetchCampaignGoodsNeeds([
+      for (final campaign in campaigns)
+        if (!campaign.isMoney) campaign.id,
+    ]);
+    return (campaigns, needs);
+  }
 
   Future<void> _refresh() async {
-    setState(() => _future = AdminService.fetchPendingCampaigns());
+    setState(() {
+      _future = _load();
+    });
     await _future;
   }
+
+  String _goodsSummary(List<GoodsNeed> needs) => switch (needs) {
+    [] => 'Belum ada kebutuhan barang.',
+    [final need] =>
+      '${need.itemName} · ${formatThousands(need.targetQuantity)} ${need.unit}',
+    _ => '${needs.length} jenis kebutuhan',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +142,7 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
       onRefresh: _refresh,
       children: [
         const ItsHeadline('Pengajuan masuk'),
-        FutureBuilder<List<Campaign>>(
+        FutureBuilder<(List<Campaign>, Map<String, List<GoodsNeed>>)>(
           future: _future,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done && !snap.hasData) {
@@ -133,7 +154,7 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
             if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _refresh);
             }
-            final items = snap.data!;
+            final (items, goodsNeeds) = snap.data!;
             if (items.isEmpty) {
               return const InfoCard(
                 title: 'Tidak ada pengajuan',
@@ -151,9 +172,17 @@ class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
                     title: c.title,
                     children: [
                       CardText(
-                        joinLabel(['Bantuan Dana', c.category, c.organizer]),
+                        joinLabel([
+                          c.isMoney ? 'Bantuan Dana' : 'Bantuan Barang',
+                          c.category,
+                          c.organizer,
+                        ]),
                       ),
-                      CardText('Target ${formatRupiah(c.targetAmount)}'),
+                      CardText(
+                        c.isMoney
+                            ? 'Target ${formatRupiah(c.targetAmount)}'
+                            : _goodsSummary(goodsNeeds[c.id] ?? const []),
+                      ),
                       CardButton(
                         label: 'Tinjau Pengajuan',
                         onPressed: () async {

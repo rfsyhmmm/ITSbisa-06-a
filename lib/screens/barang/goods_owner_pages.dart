@@ -70,26 +70,37 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   }
 
   bool get _formEmpty =>
-      _name.text.trim().isEmpty && _quantity.text.trim().isEmpty && _unit.text.trim().isEmpty;
+      _name.text.trim().isEmpty &&
+      _quantity.text.trim().isEmpty &&
+      _unit.text.trim().isEmpty;
 
-  String? _required(String? v) => (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
+  String? _required(String? v) =>
+      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
 
   /// Memindahkan isi form ke daftar kebutuhan. Mengembalikan false jika belum valid.
   bool _addCurrent() {
     if (!_formKey.currentState!.validate()) return false;
     final name = _name.text.trim();
     final unit = _unit.text.trim();
-    if (_needs.any((n) => n.itemName.toLowerCase() == name.toLowerCase() && n.unit.toLowerCase() == unit.toLowerCase())) {
+    if (_needs.any(
+      (n) =>
+          n.itemName.toLowerCase() == name.toLowerCase() &&
+          n.unit.toLowerCase() == unit.toLowerCase(),
+    )) {
       showSnack(context, '$name sudah ada di daftar kebutuhan');
       return false;
     }
     setState(() {
-      _needs.add(GoodsNeedDraft(
-        itemName: name,
-        targetQuantity: int.parse(_quantity.text.trim()),
-        unit: unit,
-        description: _description.text.trim().isEmpty ? null : _description.text.trim(),
-      ));
+      _needs.add(
+        GoodsNeedDraft(
+          itemName: name,
+          targetQuantity: int.parse(_quantity.text.trim()),
+          unit: unit,
+          description: _description.text.trim().isEmpty
+              ? null
+              : _description.text.trim(),
+        ),
+      );
       for (final c in [_name, _quantity, _unit, _description]) {
         c.clear();
       }
@@ -128,7 +139,10 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
       key: _formKey,
       child: ItsPage(
         title: 'Kebutuhan Barang',
-        bottom: PrimaryButton(label: 'Lanjutkan Pengajuan', onPressed: _continue),
+        bottom: PrimaryButton(
+          label: 'Lanjutkan Pengajuan',
+          onPressed: _continue,
+        ),
         children: [
           const ItsHeadline(
             'Apa yang dibutuhkan?',
@@ -141,7 +155,10 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
               TextFormField(
                 controller: _name,
                 maxLength: 100,
-                decoration: const InputDecoration(hintText: 'Buku bacaan', counterText: ''),
+                decoration: const InputDecoration(
+                  hintText: 'Buku bacaan',
+                  counterText: '',
+                ),
                 validator: _required,
               ),
               const FieldLabel('Jumlah yang dibutuhkan'),
@@ -160,14 +177,19 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
               TextFormField(
                 controller: _unit,
                 maxLength: 30,
-                decoration: const InputDecoration(hintText: 'Buku', counterText: ''),
+                decoration: const InputDecoration(
+                  hintText: 'Buku',
+                  counterText: '',
+                ),
                 validator: _required,
               ),
               const FieldLabel('Keterangan'),
               TextFormField(
                 controller: _description,
                 maxLines: 2,
-                decoration: const InputDecoration(hintText: 'Buku bacaan dalam kondisi layak'),
+                decoration: const InputDecoration(
+                  hintText: 'Buku bacaan dalam kondisi layak',
+                ),
               ),
             ],
           ),
@@ -175,7 +197,10 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
             title: 'Kebutuhan lainnya',
             children: [
               if (_needs.isEmpty)
-                const CardText('Belum ada kebutuhan yang ditambahkan.', muted: true)
+                const CardText(
+                  'Belum ada kebutuhan yang ditambahkan.',
+                  muted: true,
+                )
               else
                 for (var i = 0; i < _needs.length; i++)
                   Padding(
@@ -187,8 +212,13 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              CardText(_needs[i].label, bold: true, color: AppColors.navy),
-                              if (_needs[i].description != null) CardText(_needs[i].description!, muted: true),
+                              CardText(
+                                _needs[i].label,
+                                bold: true,
+                                color: AppColors.navy,
+                              ),
+                              if (_needs[i].description != null)
+                                CardText(_needs[i].description!, muted: true),
                             ],
                           ),
                         ),
@@ -201,7 +231,10 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                       ],
                     ),
                   ),
-              CardButton(label: 'Tambah Kebutuhan Barang', onPressed: _addCurrent),
+              CardButton(
+                label: 'Tambah Kebutuhan Barang',
+                onPressed: _addCurrent,
+              ),
             ],
           ),
           const InfoCard(
@@ -262,12 +295,17 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
     await _future;
   }
 
   Future<void> _open(Widget page) async {
-    final changed = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => page));
+    final changed = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => page),
+    );
     if (changed == true && mounted) _refresh();
   }
 
@@ -292,14 +330,19 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
               if (snap.hasError)
                 ErrorRetry(error: snap.error!, onRetry: _refresh)
               else
-                const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
             ],
           );
         }
         final c = data.campaign;
         final needById = {for (final n in data.needs) n.id: n};
         final visible = data.offers.where(_matches).toList();
-        final waiting = data.offers.where((o) => o.status == GoodsOfferStatus.offered).length;
+        final waiting = data.offers
+            .where((o) => o.status == GoodsOfferStatus.offered)
+            .length;
 
         return ItsPage(
           title: 'Kelola Kampanye',
@@ -307,26 +350,38 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
           children: [
             InfoCard(
               overline: joinLabel(['Barang', c.statusLabel]),
-              overlineColor: c.status == CampaignStatus.rejected ? AppColors.danger : AppColors.primary,
+              overlineColor: c.status == CampaignStatus.rejected
+                  ? AppColors.danger
+                  : AppColors.primary,
               title: c.title,
               children: [
                 for (final n in data.needs)
-                  CardText('${n.itemName}: ${n.receivedQuantity}/${n.targetQuantity} ${n.unit} diterima'),
+                  CardText(
+                    '${n.itemName}: ${n.receivedQuantity}/${n.targetQuantity} ${n.unit} diterima',
+                  ),
                 if (c.isActive) CardText('Sisa ${c.daysLeft} hari'),
-                if (!c.isActive && c.deadline != null) CardText('Tenggat ${formatDate(c.deadline)}', muted: true),
+                if (!c.isActive && c.deadline != null)
+                  CardText('Tenggat ${formatDate(c.deadline)}', muted: true),
               ],
             ),
             ..._statusCards(data),
-            if (c.status != CampaignStatus.pendingReview && c.status != CampaignStatus.rejected) ...[
+            if (c.status != CampaignStatus.pendingReview &&
+                c.status != CampaignStatus.rejected) ...[
               InfoCard(
                 title: 'Tawaran barang masuk',
                 overline: waiting > 0 ? '$waiting menunggu tinjauan' : null,
                 children: [
-                  _FilterChips(value: _filter, onChanged: (f) => setState(() => _filter = f)),
+                  _FilterChips(
+                    value: _filter,
+                    onChanged: (f) => setState(() => _filter = f),
+                  ),
                   if (visible.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 12),
-                      child: CardText('Belum ada tawaran pada filter ini.', muted: true),
+                      child: CardText(
+                        'Belum ada tawaran pada filter ini.',
+                        muted: true,
+                      ),
                     ),
                 ],
               ),
@@ -334,7 +389,8 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
                 _OfferCard(
                   offer: o,
                   need: needById[o.needId],
-                  onReview: () => _open(_OfferReviewPage(campaign: c, offer: o)),
+                  onReview: () =>
+                      _open(_OfferReviewPage(campaign: c, offer: o)),
                   onReceive: () => _open(_ReceiptPage(campaign: c, offer: o)),
                 ),
             ],
@@ -343,7 +399,11 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
               children: [
                 CardButton(
                   label: 'Lihat Halaman Publik',
-                  onPressed: () => Navigator.pushNamed(context, AppRoutes.campaignDetail, arguments: c),
+                  onPressed: () => Navigator.pushNamed(
+                    context,
+                    AppRoutes.campaignDetail,
+                    arguments: c,
+                  ),
                 ),
               ],
             ),
@@ -358,7 +418,11 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
       InfoCard(
         title: 'Menunggu verifikasi admin',
         titleColor: AppColors.navy,
-        children: [CardText('Kampanye baru dapat menerima tawaran barang setelah disetujui admin.')],
+        children: [
+          CardText(
+            'Kampanye baru dapat menerima tawaran barang setelah disetujui admin.',
+          ),
+        ],
       ),
     ],
     CampaignStatus.rejected => [
@@ -371,7 +435,11 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
     CampaignStatus.completed => const [
       InfoCard(
         title: 'Kampanye selesai',
-        children: [CardText('Tawaran baru tidak lagi diterima. Tawaran yang sudah dijadwalkan tetap dapat dikonfirmasi.')],
+        children: [
+          CardText(
+            'Tawaran baru tidak lagi diterima. Tawaran yang sudah dijadwalkan tetap dapat dikonfirmasi.',
+          ),
+        ],
       ),
     ],
     _ => const [],
@@ -419,7 +487,12 @@ class _FilterChips extends StatelessWidget {
 
 /// Kartu satu tawaran di daftar S06.05.
 class _OfferCard extends StatelessWidget {
-  const _OfferCard({required this.offer, required this.need, required this.onReview, required this.onReceive});
+  const _OfferCard({
+    required this.offer,
+    required this.need,
+    required this.onReview,
+    required this.onReceive,
+  });
 
   final GoodsOffer offer;
   final GoodsNeed? need;
@@ -431,7 +504,8 @@ class _OfferCard extends StatelessWidget {
     final o = offer;
     final h = o.handover;
     final color = switch (o.status) {
-      GoodsOfferStatus.rejected || GoodsOfferStatus.cancelled => AppColors.danger,
+      GoodsOfferStatus.rejected ||
+      GoodsOfferStatus.cancelled => AppColors.danger,
       GoodsOfferStatus.received => AppColors.success,
       _ => AppColors.primary,
     };
@@ -442,9 +516,12 @@ class _OfferCard extends StatelessWidget {
       titleSize: 17,
       children: [
         CardText(joinLabel([o.itemName, o.itemCondition])),
-        if (need != null) CardText('Untuk kebutuhan: ${need!.itemName}', muted: true),
-        if ((o.message ?? '').isNotEmpty) CardText('Pesan: ${o.message}', muted: true),
-        if (o.status == GoodsOfferStatus.rejected && (o.rejectionReason ?? '').isNotEmpty)
+        if (need != null)
+          CardText('Untuk kebutuhan: ${need!.itemName}', muted: true),
+        if ((o.message ?? '').isNotEmpty)
+          CardText('Pesan: ${o.message}', muted: true),
+        if (o.status == GoodsOfferStatus.rejected &&
+            (o.rejectionReason ?? '').isNotEmpty)
           CardText('Alasan: ${o.rejectionReason}', muted: true),
         if (h != null && o.status != GoodsOfferStatus.received) ...[
           CardText('Serah terima: ${h.location}'),
@@ -479,13 +556,16 @@ class _OfferReviewPage extends StatefulWidget {
 
 class _OfferReviewPageState extends State<_OfferReviewPage> {
   final _formKey = GlobalKey<FormState>();
+  final _reasonKey = GlobalKey();
   final _reason = TextEditingController();
   final _location = TextEditingController();
   final _notes = TextEditingController();
   late bool _approve = true;
   DateTime? _schedule;
   bool _saving = false;
-  late final Future<List<String?>> _photos = Future.wait(widget.offer.photoPaths.map(GoodsService.photoUrl));
+  late final Future<List<String?>> _photos = Future.wait(
+    widget.offer.photoPaths.map(GoodsService.photoUrl),
+  );
 
   bool get _alreadyAccepted => widget.offer.status == GoodsOfferStatus.accepted;
 
@@ -508,14 +588,24 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
       helpText: 'Tanggal serah terima',
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 10, minute: 0));
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 10, minute: 0),
+    );
     if (time == null || !mounted) return;
-    final picked = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     if (picked.isBefore(now)) {
       showSnack(context, 'Pilih waktu yang belum lewat');
       return;
     }
-    if (deadline != null && picked.isAfter(deadline.add(const Duration(days: 30)))) {
+    if (deadline != null &&
+        picked.isAfter(deadline.add(const Duration(days: 30)))) {
       showSnack(context, 'Jadwal terlalu jauh dari tenggat kampanye');
       return;
     }
@@ -523,8 +613,19 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
+    if (_saving) return;
     final approve = _alreadyAccepted || _approve;
+    final valid = _formKey.currentState!.validate();
+    if (!approve && _reason.text.trim().isEmpty) {
+      final reasonContext = _reasonKey.currentContext;
+      if (reasonContext == null) {
+        showSnack(context, 'Alasan wajib diisi');
+      } else {
+        await Scrollable.ensureVisible(reasonContext, alignment: 0.5);
+      }
+      return;
+    }
+    if (!valid) return;
     if (approve && _schedule == null) {
       showSnack(context, 'Pilih jadwal serah terima');
       return;
@@ -532,7 +633,11 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
     setState(() => _saving = true);
     try {
       if (!_alreadyAccepted) {
-        await GoodsService.reviewOffer(widget.offer.id, approve: approve, reason: _reason.text);
+        await GoodsService.reviewOffer(
+          widget.offer.id,
+          approve: approve,
+          reason: _reason.text,
+        );
       }
       if (approve) {
         await GoodsService.scheduleHandover(
@@ -543,7 +648,10 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
         );
       }
       if (!mounted) return;
-      showSnack(context, approve ? 'Tawaran diterima dan dijadwalkan.' : 'Tawaran ditolak.');
+      showSnack(
+        context,
+        approve ? 'Tawaran diterima dan dijadwalkan.' : 'Tawaran ditolak.',
+      );
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -563,8 +671,19 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
     return Form(
       key: _formKey,
       child: ItsPage(
-        title: _alreadyAccepted ? 'Jadwal Serah Terima' : 'Tinjau Tawaran Barang',
-        bottom: PrimaryButton(label: 'Simpan Tinjauan', isLoading: _saving, onPressed: _save),
+        title: _alreadyAccepted
+            ? 'Jadwal Serah Terima'
+            : 'Tinjau Tawaran Barang',
+        bottom: PrimaryButton(
+          label: _alreadyAccepted
+              ? 'Simpan Jadwal'
+              : approve
+              ? 'Terima Tawaran'
+              : 'Tolak Tawaran',
+          color: approve ? null : AppColors.danger,
+          isLoading: _saving,
+          onPressed: _save,
+        ),
         children: [
           InfoCard(
             title: '${o.donorLabel} · ${o.quantity} ${o.unit}',
@@ -572,22 +691,36 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
               CardText(widget.campaign.title),
               CardText('Barang: ${o.itemName}'),
               CardText('Kondisi: ${o.itemCondition}'),
-              if ((o.itemDescription ?? '').isNotEmpty) CardText('Keterangan: ${o.itemDescription}'),
-              if ((o.message ?? '').isNotEmpty) CardText('Catatan: ${o.message}'),
+              if ((o.itemDescription ?? '').isNotEmpty)
+                CardText('Keterangan: ${o.itemDescription}'),
+              if ((o.message ?? '').isNotEmpty)
+                CardText('Catatan: ${o.message}'),
             ],
           ),
           InfoCard(
             title: 'Dokumentasi barang',
             children: [
               if (o.photoPaths.isEmpty)
-                const CardText('Belum ada foto yang dapat ditampilkan.', muted: true)
+                const CardText(
+                  'Belum ada foto yang dapat ditampilkan.',
+                  muted: true,
+                )
               else
                 FutureBuilder<List<String?>>(
                   future: _photos,
                   builder: (context, snap) {
-                    final urls = (snap.data ?? const <String?>[]).whereType<String>().toList();
-                    if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
-                    if (urls.isEmpty) return CardText('${o.photoPaths.length} foto dilampirkan.', muted: true);
+                    final urls = (snap.data ?? const <String?>[])
+                        .whereType<String>()
+                        .toList();
+                    if (snap.connectionState != ConnectionState.done) {
+                      return const LinearProgressIndicator();
+                    }
+                    if (urls.isEmpty) {
+                      return CardText(
+                        '${o.photoPaths.length} foto dilampirkan.',
+                        muted: true,
+                      );
+                    }
                     return SizedBox(
                       height: 96,
                       child: ListView.separated(
@@ -596,7 +729,12 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (_, i) => ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: Image.network(urls[i], width: 96, height: 96, fit: BoxFit.cover),
+                          child: Image.network(
+                            urls[i],
+                            width: 96,
+                            height: 96,
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
                     );
@@ -619,43 +757,71 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
                     DropdownMenuItem(value: true, child: Text('Terima')),
                     DropdownMenuItem(value: false, child: Text('Tolak')),
                   ],
-                  onChanged: (v) => setState(() => _approve = v ?? true),
+                  onChanged: _saving
+                      ? null
+                      : (v) => setState(() => _approve = v ?? true),
                 ),
                 if (!_approve) ...[
                   const FieldLabel('Alasan penolakan'),
                   TextFormField(
+                    key: _reasonKey,
                     controller: _reason,
+                    enabled: !_saving,
                     maxLines: 2,
-                    decoration: const InputDecoration(hintText: 'Isi alasan jika tawaran ditolak.'),
-                    validator: (v) => !_approve && (v == null || v.trim().isEmpty) ? 'Alasan wajib diisi' : null,
+                    decoration: const InputDecoration(
+                      hintText: 'Isi alasan jika tawaran ditolak.',
+                    ),
+                    validator: (v) =>
+                        !_approve && (v == null || v.trim().isEmpty)
+                        ? 'Alasan wajib diisi'
+                        : null,
                   ),
                 ],
               ],
             ),
           if (approve)
             InfoCard(
-              title: _alreadyAccepted ? 'Atur jadwal' : 'Jadwal setelah disetujui',
+              title: _alreadyAccepted
+                  ? 'Atur jadwal'
+                  : 'Jadwal setelah disetujui',
               children: [
                 const FieldLabel('Lokasi serah terima'),
                 TextFormField(
                   controller: _location,
-                  decoration: const InputDecoration(hintText: 'Titik pengumpulan kampus ITS'),
-                  validator: (v) => approve && (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                    hintText: 'Titik pengumpulan kampus ITS',
+                  ),
+                  validator: (v) => approve && (v == null || v.trim().isEmpty)
+                      ? 'Wajib diisi'
+                      : null,
                 ),
                 const FieldLabel('Jadwal'),
                 InkWell(
-                  onTap: _pickSchedule,
+                  onTap: _saving ? null : _pickSchedule,
                   borderRadius: BorderRadius.circular(12),
                   child: InputDecorator(
-                    decoration: const InputDecoration(suffixIcon: Icon(Icons.event)),
+                    decoration: const InputDecoration(
+                      suffixIcon: Icon(Icons.event),
+                    ),
                     child: Text(
-                      _schedule == null ? 'Pilih tanggal dan jam' : '${formatDateTime(_schedule)} WIB',
-                      style: TextStyle(color: _schedule == null ? AppColors.textSecondary : AppColors.textPrimary),
+                      _schedule == null
+                          ? 'Pilih tanggal dan jam'
+                          : '${formatDateTime(_schedule)} WIB',
+                      style: TextStyle(
+                        color: _schedule == null
+                            ? AppColors.textSecondary
+                            : AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ),
                 const FieldLabel('Catatan untuk donatur (opsional)'),
-                TextFormField(controller: _notes, maxLines: 2),
+                TextFormField(
+                  controller: _notes,
+                  maxLines: 2,
+                  enabled: !_saving,
+                ),
               ],
             ),
         ],
@@ -687,7 +853,9 @@ class _ReceiptPageState extends State<_ReceiptPage> {
       final file = await FilePickService.pickImage();
       if (file != null && mounted) setState(() => _photo = file);
     } catch (e) {
-      if (mounted) showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        showSnack(context, e.toString().replaceFirst('Exception: ', ''));
+      }
     }
   }
 
@@ -701,7 +869,10 @@ class _ReceiptPageState extends State<_ReceiptPage> {
     try {
       await GoodsService.confirmReceipt(widget.offer, photo);
       if (!mounted) return;
-      showSnack(context, 'Barang dicatat diterima. Progres kebutuhan diperbarui.');
+      showSnack(
+        context,
+        'Barang dicatat diterima. Progres kebutuhan diperbarui.',
+      );
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showSnack(context, friendlyError(e));
@@ -716,7 +887,11 @@ class _ReceiptPageState extends State<_ReceiptPage> {
     final h = o.handover;
     return ItsPage(
       title: 'Konfirmasi Penerimaan',
-      bottom: PrimaryButton(label: 'Konfirmasi Barang Diterima', isLoading: _saving, onPressed: _confirm),
+      bottom: PrimaryButton(
+        label: 'Konfirmasi Barang Diterima',
+        isLoading: _saving,
+        onPressed: _confirm,
+      ),
       children: [
         InfoCard(
           overline: 'Penggalang kampanye',
@@ -724,32 +899,53 @@ class _ReceiptPageState extends State<_ReceiptPage> {
           children: [
             CardText('Tawaran ${o.donorLabel} · ${o.itemName}'),
             CardText('Jumlah ditawarkan: ${o.quantity} ${o.unit}'),
-            if (h != null) CardText('Serah terima: ${h.location}, ${formatDateTime(h.scheduledAt)}', muted: true),
+            if (h != null)
+              CardText(
+                'Serah terima: ${h.location}, ${formatDateTime(h.scheduledAt)}',
+                muted: true,
+              ),
           ],
         ),
         InfoCard(
           title: 'Barang diterima',
           children: [
-            CardText('Jumlah diterima: ${o.quantity} ${o.unit} (sesuai tawaran)'),
+            CardText(
+              'Jumlah diterima: ${o.quantity} ${o.unit} (sesuai tawaran)',
+            ),
             const SizedBox(height: 8),
             UploadTile(
               title: 'Bukti penerimaan',
               caption: 'Lampirkan foto barang yang telah diterima.',
               onTap: _pickPhoto,
-              files: [if (_photo != null) (name: _photo!.name, onRemove: () => setState(() => _photo = null))],
+              files: [
+                if (_photo != null)
+                  (
+                    name: _photo!.name,
+                    onRemove: () => setState(() => _photo = null),
+                  ),
+              ],
             ),
             if (_photo != null) ...[
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.memory(_photo!.bytes, height: 140, width: double.infinity, fit: BoxFit.cover),
+                child: Image.memory(
+                  _photo!.bytes,
+                  height: 140,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
               ),
             ],
           ],
         ),
         const InfoCard(
           title: 'Konfirmasi penggalang',
-          children: [CardText('Konfirmasi mencatat penerimaan dan memperbarui jumlah barang terkumpul.')],
+          children: [
+            CardText(
+              'Konfirmasi mencatat penerimaan dan memperbarui jumlah barang terkumpul.',
+            ),
+          ],
         ),
       ],
     );
@@ -761,7 +957,11 @@ class _ReceiptPageState extends State<_ReceiptPage> {
 /// Daftar kebutuhan barang (nama, jumlah, satuan, progres). Dipakai di
 /// halaman Tinjau Kampanye admin (S04.03 "Rincian kebutuhan").
 class GoodsNeedsList extends StatefulWidget {
-  const GoodsNeedsList({super.key, required this.campaignId, this.showProgress = false});
+  const GoodsNeedsList({
+    super.key,
+    required this.campaignId,
+    this.showProgress = false,
+  });
 
   final String campaignId;
   final bool showProgress;
@@ -771,7 +971,9 @@ class GoodsNeedsList extends StatefulWidget {
 }
 
 class _GoodsNeedsListState extends State<GoodsNeedsList> {
-  late Future<List<GoodsNeed>> _future = GoodsService.fetchNeeds(widget.campaignId);
+  late Future<List<GoodsNeed>> _future = GoodsService.fetchNeeds(
+    widget.campaignId,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -781,12 +983,18 @@ class _GoodsNeedsListState extends State<GoodsNeedsList> {
         if (snap.hasError) {
           return ErrorRetry(
             error: snap.error!,
-            onRetry: () => setState(() => _future = GoodsService.fetchNeeds(widget.campaignId)),
+            onRetry: () => setState(() {
+              _future = GoodsService.fetchNeeds(widget.campaignId);
+            }),
           );
         }
-        if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+        if (snap.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
         final needs = snap.data!;
-        if (needs.isEmpty) return const CardText('Belum ada kebutuhan barang.', muted: true);
+        if (needs.isEmpty) {
+          return const CardText('Belum ada kebutuhan barang.', muted: true);
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -797,7 +1005,8 @@ class _GoodsNeedsListState extends State<GoodsNeedsList> {
                     : '${n.itemName} — ${n.targetQuantity} ${n.unit}',
                 bold: true,
               ),
-              if ((n.description ?? '').isNotEmpty) CardText(n.description!, muted: true),
+              if ((n.description ?? '').isNotEmpty)
+                CardText(n.description!, muted: true),
             ],
           ],
         );

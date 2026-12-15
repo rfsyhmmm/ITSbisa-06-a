@@ -174,8 +174,9 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
         }
 
         final open = needs.where((n) => n.remaining > 0).toList();
-        final activeNeedId =
-            open.any((n) => n.id == _needId) ? _needId : open.firstOrNull?.id;
+        final activeNeedId = open.any((n) => n.id == _needId)
+            ? _needId
+            : open.firstOrNull?.id;
         final selected = open.where((n) => n.id == activeNeedId).firstOrNull;
 
         return Form(
@@ -251,9 +252,13 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                     const FieldLabel('Kondisi barang'),
                     DropdownButtonFormField<String>(
                       initialValue: _condition,
+                      isExpanded: true,
                       items: [
                         for (final c in _conditions)
-                          DropdownMenuItem(value: c, child: Text(c)),
+                          DropdownMenuItem(
+                            value: c,
+                            child: Text(c, overflow: TextOverflow.ellipsis),
+                          ),
                       ],
                       onChanged: (v) {
                         if (v != null) setState(() => _condition = v);
@@ -277,8 +282,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                         for (var i = 0; i < _photos.length; i++)
                           (
                             name: _photos[i].name,
-                            onRemove: () =>
-                                setState(() => _photos.removeAt(i)),
+                            onRemove: () => setState(() => _photos.removeAt(i)),
                           ),
                       ],
                     ),
@@ -440,7 +444,9 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
               overline: o.statusLabel,
               overlineColor: _offerOverlineColor(o.status),
               children: [
-                AmountText('${formatThousands(o.quantity)} ${o.unit} ${o.itemName}'),
+                AmountText(
+                  '${formatThousands(o.quantity)} ${o.unit} ${o.itemName}',
+                ),
                 if (o.campaignTitle.isNotEmpty)
                   CardText(o.campaignTitle, bold: true),
                 CardText(
@@ -497,7 +503,10 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
                 titleSize: 16,
                 children: [
                   if (h.scheduledAt != null)
-                    CardText('${formatDateTime(h.scheduledAt)} WIB', bold: true),
+                    CardText(
+                      '${formatDateTime(h.scheduledAt)} WIB',
+                      bold: true,
+                    ),
                   if (h.location.isNotEmpty) CardText(h.location),
                   if ((h.notes ?? '').isNotEmpty)
                     CardText(h.notes!, muted: true),

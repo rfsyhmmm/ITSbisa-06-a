@@ -89,15 +89,19 @@ class _MoneyCardBody extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Donasi', style: TextStyle(fontSize: 12)),
-                  Text(
-                    'Sisa ${campaign.daysLeft} hari',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
+                  children: [
+                    const Text('Terkumpul', style: TextStyle(fontSize: 12)),
+                    Text(
+                      'Sisa ${campaign.daysLeft} hari',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
               Text(
                 formatRupiah(campaign.collectedAmount),
@@ -105,11 +109,7 @@ class _MoneyCardBody extends StatelessWidget {
               ),
               if (onDonate != null) ...[
                 const SizedBox(height: 10),
-                PrimaryButton(
-                  label: 'Donate',
-                  height: 38,
-                  onPressed: onDonate,
-                ),
+                PrimaryButton(label: 'Donasi', height: 38, onPressed: onDonate),
               ],
             ],
           ),
@@ -157,11 +157,7 @@ class _GoodsCardBody extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if ((campaign.coverImageUrl ?? '').isNotEmpty)
-            CampaignCover(
-              url: campaign.coverImageUrl,
-              height: 128,
-              radius: 10,
-            )
+            CampaignCover(url: campaign.coverImageUrl, height: 128, radius: 10)
           else
             Container(
               height: 64,
@@ -208,7 +204,10 @@ class _GoodsCardBody extends StatelessWidget {
             needText,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textPrimary,
+            ),
           ),
           const SizedBox(height: 6),
           ClipRRect(

@@ -66,7 +66,9 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
     await _future;
   }
 
@@ -160,7 +162,7 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                     goodsNeeds: goodsNeeds,
                     loading: loading,
                     emptyText: 'Belum ada kampanye mendesak.',
-                    onTap: (c) => _open(c),
+                    onOpen: _open,
                   ),
                 ],
                 SectionHeader(
@@ -170,28 +172,34 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _QuickAction(
-                        icon: Icons.volunteer_activism,
-                        label: 'Donasi',
-                        onTap: onOpenDonasiTab,
+                      Expanded(
+                        child: _QuickAction(
+                          icon: Icons.volunteer_activism,
+                          label: 'Donasi',
+                          onTap: onOpenDonasiTab,
+                        ),
                       ),
-                      _QuickAction(
-                        icon: Icons.favorite,
-                        label: 'Galang Dana',
-                        onTap: () async {
-                          await Navigator.pushNamed(
-                            context,
-                            AppRoutes.createCampaign,
-                          );
-                          if (mounted) _refresh();
-                        },
+                      Expanded(
+                        child: _QuickAction(
+                          icon: Icons.favorite,
+                          label: 'Galang Dana',
+                          onTap: () async {
+                            await Navigator.pushNamed(
+                              context,
+                              AppRoutes.createCampaign,
+                            );
+                            if (mounted) _refresh();
+                          },
+                        ),
                       ),
-                      _QuickAction(
-                        icon: Icons.handshake,
-                        label: 'Kampanye',
-                        onTap: onOpenDonasiTab,
+                      Expanded(
+                        child: _QuickAction(
+                          icon: Icons.handshake,
+                          label: 'Kampanye',
+                          onTap: onOpenDonasiTab,
+                        ),
                       ),
                     ],
                   ),
@@ -272,20 +280,20 @@ class _HorizontalCampaigns extends StatelessWidget {
   const _HorizontalCampaigns({
     required this.campaigns,
     required this.goodsNeeds,
-    required this.onTap,
+    required this.onOpen,
     this.loading = false,
     this.emptyText = '',
   });
 
   final List<Campaign> campaigns;
   final Map<String, GoodsNeed> goodsNeeds;
-  final void Function(Campaign) onTap;
+  final void Function(Campaign c, {bool donate}) onOpen;
   final bool loading;
   final String emptyText;
 
   @override
   Widget build(BuildContext context) {
-    const height = 300.0;
+    const height = 350.0;
     if (loading && campaigns.isEmpty) {
       return const SizedBox(
         height: height,
@@ -316,7 +324,10 @@ class _HorizontalCampaigns extends StatelessWidget {
             campaign: c,
             width: 190,
             goodsSummary: goodsNeeds[c.id],
-            onTap: () => onTap(c),
+            onTap: () => onOpen(c),
+            onDonate: (c.isMoney ? c.acceptsDonation : c.isActive)
+                ? () => onOpen(c, donate: true)
+                : null,
           );
         },
       ),
@@ -350,7 +361,7 @@ class _QuickAction extends StatelessWidget {
               child: Icon(icon, color: AppColors.primary),
             ),
             const SizedBox(height: 6),
-            Text(label),
+            Text(label, textAlign: TextAlign.center),
           ],
         ),
       ),

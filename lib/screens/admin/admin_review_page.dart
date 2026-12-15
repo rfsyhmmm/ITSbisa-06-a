@@ -36,7 +36,9 @@ class _AdminReviewPageState extends State<AdminReviewPage>
 
   @override
   Future<void> refreshVisibleData() async {
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
     await _future;
   }
 
@@ -117,7 +119,10 @@ class _AdminReviewPageState extends State<AdminReviewPage>
           title: 'Tinjau Kampanye',
           children: [
             InfoCard(
-              overline: joinLabel([c.isMoney ? 'Dana' : 'Barang', c.statusLabel]),
+              overline: joinLabel([
+                c.isMoney ? 'Dana' : 'Barang',
+                c.statusLabel,
+              ]),
               title: c.title,
               children: [
                 CardText('Penggalang: ${c.organizer}'),
@@ -153,7 +158,9 @@ class _AdminReviewPageState extends State<AdminReviewPage>
                 if (snap.hasError)
                   ErrorRetry(
                     error: snap.error!,
-                    onRetry: () => setState(() => _future = _load()),
+                    onRetry: () => setState(() {
+                      _future = _load();
+                    }),
                   )
                 else if (snap.connectionState != ConnectionState.done &&
                     !snap.hasData)

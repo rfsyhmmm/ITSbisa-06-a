@@ -33,7 +33,9 @@ class _RiwayatPageState extends State<RiwayatPage>
   late Future<List<Donation>> _future = DonationService.fetchMyDonations();
 
   Future<void> _refresh() async {
-    setState(() => _future = DonationService.fetchMyDonations());
+    setState(() {
+      _future = DonationService.fetchMyDonations();
+    });
     await _future;
   }
 
@@ -56,9 +58,14 @@ class _RiwayatPageState extends State<RiwayatPage>
       title: 'Riwayat',
       onRefresh: _refresh,
       children: [
-        const InfoCard(
+        InfoCard(
           title: 'Aktivitas Anda',
-          children: [CardText('Donasi Dana · Kampanye Saya')],
+          children: [
+            CardButton(
+              label: 'Lihat Kampanye Saya',
+              onPressed: () => _push(AppRoutes.myCampaigns),
+            ),
+          ],
         ),
         FutureBuilder<List<Donation>>(
           future: _future,
@@ -109,15 +116,6 @@ class _RiwayatPageState extends State<RiwayatPage>
           },
         ),
         const GoodsOffersHistory(),
-        InfoCard(
-          title: 'Kampanye Saya',
-          children: [
-            CardButton(
-              label: 'Lihat Kampanye Saya',
-              onPressed: () => _push(AppRoutes.myCampaigns),
-            ),
-          ],
-        ),
       ],
     );
   }

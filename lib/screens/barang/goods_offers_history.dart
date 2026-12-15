@@ -21,7 +21,9 @@ class _GoodsOffersHistoryState extends State<GoodsOffersHistory> {
   Future<void> _open(String route, Object? args) async {
     await Navigator.pushNamed(context, route, arguments: args);
     if (!mounted) return;
-    setState(() => _future = GoodsDonorService.fetchMyOffers());
+    setState(() {
+      _future = GoodsDonorService.fetchMyOffers();
+    });
   }
 
   @override
@@ -43,7 +45,9 @@ class _GoodsOffersHistoryState extends State<GoodsOffersHistory> {
                 overline: joinLabel(['Barang', o.statusLabel]),
                 title: o.campaignTitle,
                 children: [
-                  CardText('${o.itemName} · ${formatThousands(o.quantity)} ${o.unit}'),
+                  CardText(
+                    '${o.itemName} · ${formatThousands(o.quantity)} ${o.unit}',
+                  ),
                   CardButton(
                     label: 'Lihat Detail Tawaran',
                     onPressed: () => _open(AppRoutes.goodsOfferDetail, o.id),
