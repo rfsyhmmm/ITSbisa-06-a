@@ -40,9 +40,37 @@ class _AmountSheetState extends State<AmountSheet> {
         ? formatThousands(widget.initial!)
         : '',
   );
+  bool _submitted = false;
 
   int get _value => _preset ?? parseRupiah(_other.text);
-  bool get _valid => _value >= DonationService.minAmount && _value <= 100000000;
+  bool get _valid =>
+      _value >= DonationService.minAmount &&
+      _value <= DonationService.maxAmount;
+
+  String? get _errorText {
+    if (_preset != null) return null;
+    final raw = _other.text.trim();
+    if (raw.isEmpty) {
+      return _submitted ? 'Nominal donasi wajib diisi' : null;
+    }
+    final amount = parseRupiah(raw);
+    if (amount <= 0) return 'Nominal donasi harus lebih dari Rp0';
+    if (amount < DonationService.minAmount) {
+      return 'Nominal donasi minimal ${formatRupiah(DonationService.minAmount)}';
+    }
+    if (amount > DonationService.maxAmount) {
+      return 'Nominal donasi maksimal ${formatRupiah(DonationService.maxAmount)}';
+    }
+    return null;
+  }
+
+  void _confirm() {
+    if (!_valid) {
+      setState(() => _submitted = true);
+      return;
+    }
+    Navigator.pop(context, _value);
+  }
 
   @override
   void dispose() {
@@ -94,6 +122,7 @@ class _AmountSheetState extends State<AmountSheet> {
                   onTap: () => setState(() {
                     _preset = p;
                     _other.clear();
+                    _submitted = false;
                   }),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -144,21 +173,22 @@ class _AmountSheetState extends State<AmountSheet> {
               inputFormatters: [ThousandsInputFormatter()],
               textAlign: TextAlign.right,
               onChanged: (_) => setState(() => _preset = null),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 prefixText: 'Rp ',
                 hintText: '0',
+                errorText: _errorText,
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Donasi minimum adalah Rp5.000',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            Text(
+              'Rentang donasi ${formatRupiah(DonationService.minAmount)}–${formatRupiah(DonationService.maxAmount)}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 16),
-            PrimaryButton(
-              label: 'Pilih Nominal',
-              onPressed: _valid ? () => Navigator.pop(context, _value) : null,
-            ),
+            PrimaryButton(label: 'Pilih Nominal', onPressed: _confirm),
           ],
         ),
       ),
