@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
+import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
@@ -63,6 +64,26 @@ class AdminService {
       statuses: [CampaignStatus.pendingReview],
     );
     return [...money, ...goods];
+  }
+
+  static Future<Map<String, List<GoodsNeed>>> fetchCampaignGoodsNeeds(
+    List<String> campaignIds,
+  ) async {
+    if (campaignIds.isEmpty) return const {};
+
+    final rows = await _db
+        .from('campaigns')
+        .select(
+          'id, campaign_goods_needs(id, item_name, target_quantity, unit)',
+        )
+        .inFilter('id', campaignIds);
+    return {
+      for (final row in rows)
+        row['id'] as String: (row['campaign_goods_needs'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(GoodsNeed.fromMap)
+            .toList(),
+    };
   }
 
   static Future<Beneficiary?> fetchBeneficiary(String campaignId) async {

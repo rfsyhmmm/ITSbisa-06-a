@@ -71,13 +71,18 @@ class _DonasiPageState extends State<DonasiPage>
       statuses: const [CampaignStatus.active, CampaignStatus.reported],
       limit: 50,
     );
-    final goodsIds = [for (final c in items) if (!c.isMoney) c.id];
+    final goodsIds = [
+      for (final c in items)
+        if (!c.isMoney) c.id,
+    ];
     final needs = await CampaignService.fetchPrimaryGoodsNeeds(goodsIds);
     return (items, needs);
   }
 
   Future<void> _reload() async {
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
     await _future;
   }
 
@@ -268,7 +273,7 @@ class _TypeFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Wrap(
       children: [
         for (final (key, label) in _options)
           _ExploreChoiceChip(
@@ -304,9 +309,7 @@ class _ExploreChoiceChip extends StatelessWidget {
         selectedColor: AppColors.primary,
         backgroundColor: AppColors.surface,
         side: BorderSide.none,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelStyle: TextStyle(
           fontWeight: FontWeight.w600,
           color: selected ? Colors.white : AppColors.textPrimary,

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Tombol utama ITSbisa (Login, Donate, Donasi, Ajukan).
+/// Tombol utama ITSbisa (Login, Donasi, Ajukan).
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,

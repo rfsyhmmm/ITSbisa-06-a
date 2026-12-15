@@ -8,12 +8,13 @@ import 'package:itsbisa/widgets/primary_button.dart';
 /// judul halaman navy rata kiri, tombol utama biru penuh di bawah.
 
 /// Kerangka halaman: AppBar putih + judul navy rata kiri, isi dalam ListView
-/// berlatar biru muda, dan area tombol putih di bawah (opsional).
+/// berlatar biru muda, dengan area aksi tetap di atas atau bawah (opsional).
 class ItsPage extends StatelessWidget {
   const ItsPage({
     super.key,
     required this.title,
     required this.children,
+    this.top,
     this.bottom,
     this.onRefresh,
     this.actions,
@@ -21,6 +22,7 @@ class ItsPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
+  final Widget? top;
   final Widget? bottom; // biasanya PrimaryButton
   final Future<void> Function()? onRefresh;
   final List<Widget>? actions;
@@ -34,6 +36,17 @@ class ItsPage extends StatelessWidget {
     );
     if (onRefresh != null) {
       body = RefreshIndicator(onRefresh: onRefresh!, child: body);
+    }
+    if (top != null) {
+      body = SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            top!,
+            Expanded(child: body),
+          ],
+        ),
+      );
     }
 
     return Scaffold(

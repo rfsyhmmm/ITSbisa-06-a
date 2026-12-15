@@ -59,7 +59,7 @@ class HorizontalMoneyCampaignList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 310,
+      height: 334,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: padding,
@@ -72,9 +72,7 @@ class HorizontalMoneyCampaignList extends StatelessWidget {
             campaign: c,
             width: 190,
             onTap: () => onOpen(c),
-            onDonate: c.acceptsDonation
-                ? () => onOpen(c, donate: true)
-                : null,
+            onDonate: c.acceptsDonation ? () => onOpen(c, donate: true) : null,
           );
         },
       ),
