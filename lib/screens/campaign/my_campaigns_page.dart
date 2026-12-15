@@ -87,18 +87,15 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
     return ItsPage(
       title: 'Kampanye Saya',
       onRefresh: _refresh,
-      top: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: PrimaryButton(
-          label: 'Ajukan Kampanye Baru',
-          onPressed: () => _push(AppRoutes.createCampaign),
-        ),
+      intro: const ItsHeadline(
+        'Pantau bantuan yang Anda galang',
+        subtitle: 'Pengajuan dan perkembangan kampanye dalam satu tempat.',
+      ),
+      pinnedAction: PrimaryButton(
+        label: 'Ajukan Kampanye Baru',
+        onPressed: () => _push(AppRoutes.createCampaign),
       ),
       children: [
-        const ItsHeadline(
-          'Pantau bantuan yang Anda galang',
-          subtitle: 'Pengajuan dan perkembangan kampanye dalam satu tempat.',
-        ),
         FutureBuilder<List<CampaignFormDraft>>(
           future: _drafts,
           builder: (context, snap) => Column(
