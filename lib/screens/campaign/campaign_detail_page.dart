@@ -12,6 +12,7 @@ import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_cover.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/share_campaign_sheet.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
 
 /// Detail kampanye (F04): cerita, perolehan, kabar terbaru, laporan, donatur.
@@ -90,7 +91,16 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
         final data = snap.data;
         final c = data?.campaign ?? widget.campaign;
         return Scaffold(
-          appBar: AppBar(title: const Text('Detail Kampanye')),
+          appBar: AppBar(
+            title: const Text('Detail Kampanye'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.share_outlined),
+                tooltip: 'Bagikan kampanye',
+                onPressed: () => ShareCampaignSheet.show(context, c),
+              ),
+            ],
+          ),
           body: RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(

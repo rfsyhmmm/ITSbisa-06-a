@@ -12,6 +12,7 @@ import 'package:itsbisa/widgets/campaign_cover.dart';
 import 'package:itsbisa/widgets/goods_distribution_report_section.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/share_campaign_sheet.dart';
 
 /// Detail kampanye barang (Figma S02.05 "Campaign Detail Goods", F15/F04):
 /// ringkasan kampanye + gambar sampul, tentang kampanye, kebutuhan barang & progresnya,
@@ -58,6 +59,13 @@ class _GoodsCampaignDetailPageState extends State<GoodsCampaignDetailPage> {
     return ItsPage(
       title: 'Detail Kampanye',
       onRefresh: _refresh,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.share_outlined),
+          tooltip: 'Bagikan kampanye',
+          onPressed: () => ShareCampaignSheet.show(context, c),
+        ),
+      ],
       bottom: !isOwner && c.isActive
           ? PrimaryButton(
               label: 'Tawarkan Barang',
