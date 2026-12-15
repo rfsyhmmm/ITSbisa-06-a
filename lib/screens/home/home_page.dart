@@ -10,6 +10,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_card.dart';
 import 'package:itsbisa/widgets/campaign_explore_lists.dart';
+import 'package:itsbisa/widgets/campaign_shortcut_fab.dart';
 import 'package:itsbisa/widgets/section_header.dart';
 
 /// Home sesuai Figma. Data kampanye dari Supabase (RPC get_campaigns).
@@ -252,7 +253,9 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                     ],
                   ],
                 ],
-                const SizedBox(height: 24),
+                // Sisakan ruang agar item terakhir tidak tertutup tombol
+                // shortcut Ajukan Kampanye (MainShell).
+                const SizedBox(height: CampaignShortcutFab.bottomClearance),
               ],
             );
           },
