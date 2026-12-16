@@ -274,3 +274,62 @@ class CampaignFormDraft {
         updatedAt: asDate(m['updated_at']),
       );
 }
+
+/// Data penerima bantuan untuk tampilan rincian pengajuan (owner/admin, Butir #8).
+class CampaignBeneficiaryInfo {
+  const CampaignBeneficiaryInfo({
+    required this.recipientType,
+    required this.recipientName,
+    required this.isSelf,
+    this.identityNumber,
+    this.contactPhone,
+  });
+
+  final String recipientType;
+  final String recipientName;
+  final bool isSelf;
+  final String? identityNumber;
+  final String? contactPhone;
+
+  factory CampaignBeneficiaryInfo.fromMap(Map<String, dynamic> m) =>
+      CampaignBeneficiaryInfo(
+        recipientType: (m['recipient_type'] ?? '') as String,
+        recipientName: (m['recipient_name'] ?? '') as String,
+        isSelf: (m['is_self'] ?? false) as bool,
+        identityNumber: m['identity_number'] as String?,
+        contactPhone: m['contact_phone'] as String?,
+      );
+}
+
+/// Dokumen pengajuan yang dapat dilihat pemilik kampanye / admin via JWT download.
+class CampaignDocumentItem {
+  const CampaignDocumentItem({
+    required this.type,
+    required this.fileName,
+    this.filePath = '',
+    this.url = '',
+  });
+
+  final String type;
+  final String fileName;
+  final String filePath;
+  final String url;
+
+  bool get isPdf => fileName.toLowerCase().endsWith('.pdf');
+  String get label => type == 'consent'
+      ? 'Surat persetujuan penerima'
+      : 'Dokumen pendukung';
+}
+
+/// Rincian pengajuan kampanye pada status pending_review (Butir #8).
+class CampaignSubmissionDetails {
+  const CampaignSubmissionDetails({
+    this.beneficiary,
+    this.documents = const [],
+  });
+
+  final CampaignBeneficiaryInfo? beneficiary;
+  final List<CampaignDocumentItem> documents;
+
+  bool get isEmpty => beneficiary == null && documents.isEmpty;
+}

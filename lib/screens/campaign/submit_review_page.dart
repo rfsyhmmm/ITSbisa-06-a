@@ -34,12 +34,14 @@ class SubmitReviewPage extends StatefulWidget {
 
 class _SubmitReviewPageState extends State<SubmitReviewPage> {
   bool _sending = false;
+  bool _submitted = false;
 
   Future<void> _send() async {
-    if (_sending) return;
+    if (_sending || _submitted) return;
     setState(() => _sending = true);
     try {
       await CampaignService.submitCampaign(widget.args.draft);
+      _submitted = true;
       if (!mounted) return;
       showSnack(context, 'Pengajuan terkirim. Menunggu verifikasi admin.');
       // Kembali ke beranda, lalu buka Kampanye Saya.
@@ -63,7 +65,7 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
       bottom: PrimaryButton(
         label: 'Kirim Pengajuan',
         isLoading: _sending,
-        onPressed: _send,
+        onPressed: _submitted ? null : _send,
       ),
       children: [
         const ItsHeadline('Pastikan data sudah sesuai'),
@@ -102,7 +104,9 @@ class _SubmitReviewPageState extends State<SubmitReviewPage> {
             ),
             CardButton(
               label: 'Ubah Informasi',
-              onPressed: () => Navigator.pop(context),
+              onPressed: (_sending || _submitted)
+                  ? null
+                  : () => Navigator.pop(context),
             ),
           ],
         ),

@@ -50,6 +50,8 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   Map<String, String> get refreshRowFilters => {
     'donations': widget.args.donationId,
   };
+  @override
+  Duration? get fallbackPollInterval => const Duration(seconds: 5);
 
   @override
   Future<void> refreshVisibleData() => _check();
@@ -102,7 +104,9 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
         status = await DonationService.fetchStatus(id);
       }
       if (!mounted) return;
-      setState(() => _status = status);
+      if (status != _status) {
+        setState(() => _status = status);
+      }
       if (status == 'paid') {
         Navigator.pushReplacementNamed(
           context,
@@ -119,7 +123,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
     } catch (e) {
       if (manual && mounted) showSnack(context, friendlyError(e));
     } finally {
-      if (mounted) {
+      if (manual && mounted) {
         setState(() => _checking = false);
       } else {
         _checking = false;
@@ -252,8 +256,8 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
           title: 'Setelah membayar',
           children: [
             const CardText(
-              'Status diperbarui setelah pembayaran dikonfirmasi sistem. '
-              'Anda dapat memantaunya melalui Riwayat.',
+              'Setelah menyelesaikan pembayaran di Midtrans, kembali ke halaman ini. '
+              'Status diperiksa otomatis setiap beberapa detik atau tekan tombol di bawah.',
             ),
             if (_opened)
               CardButton(

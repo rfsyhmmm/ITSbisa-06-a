@@ -1,10 +1,10 @@
-import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/donation_service.dart';
+import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
@@ -12,6 +12,8 @@ import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/payout_sheet.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/private_file_viewer.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 /// Figma S08.01 "Ajukan Pencairan" dan S08.02 "Status Pencairan" (F11).
 /// Satu halaman: tampilan berubah sesuai ada/tidaknya pengajuan dan statusnya.
@@ -40,6 +42,7 @@ class _DisbursementPageState extends State<DisbursementPage>
   bool _submitting = false;
   bool _cancellingPending = false;
   bool _hasPendingBlocker = false;
+  bool _openingProof = false;
 
   Future<(Campaign, PayoutInfo, Disbursement?)> _load() async {
     final id = widget.campaign.id;
@@ -223,6 +226,22 @@ class _DisbursementPageState extends State<DisbursementPage>
     );
   }
 
+  Future<void> _viewTransferProof(String path) async {
+    if (_openingProof) return;
+    setState(() => _openingProof = true);
+    try {
+      await PrivateFileViewer.show(
+        context,
+        bucket: Buckets.transferProofs,
+        filePath: path,
+        fileName: path.split('/').last,
+        title: 'Bukti pencairan',
+      );
+    } finally {
+      if (mounted) setState(() => _openingProof = false);
+    }
+  }
+
   /// S08.02: sudah ada pengajuan (menunggu, perlu perbaikan, atau dibayar).
   Widget _statusView(Campaign c, PayoutInfo payout, Disbursement d) {
     final revision = d.status == 'needs_revision';
@@ -250,6 +269,24 @@ class _DisbursementPageState extends State<DisbursementPage>
             if (paid) CardText('Ditransfer ${formatDateTime(d.processedAt)}'),
           ],
         ),
+        if (paid && (d.transferProofPath ?? '').isNotEmpty)
+          InfoCard(
+            title: 'Bukti pencairan',
+            children: [
+              const CardText(
+                'Bukti transfer dari admin tersedia untuk diperiksa.',
+                muted: true,
+              ),
+              CardButton(
+                label: _openingProof
+                    ? 'Membuka bukti…'
+                    : 'Lihat Bukti Pencairan',
+                onPressed: _openingProof
+                    ? null
+                    : () => _viewTransferProof(d.transferProofPath!),
+              ),
+            ],
+          ),
         if (revision && _hasPendingBlocker) _pendingBlockerCard(c),
         if (revision)
           InfoCard(

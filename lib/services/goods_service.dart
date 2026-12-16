@@ -145,16 +145,28 @@ class GoodsService {
     }
   }
 
-  /// S06.06: terima atau tolak tawaran. Alasan wajib jika ditolak.
-  static Future<void> reviewOffer(String offerId, {required bool approve, String? reason}) async {
+  /// S06.06: terima (penuh atau sebagian sesuai sisa kuota) atau tolak tawaran.
+  /// Alasan wajib jika ditolak.
+  static Future<void> reviewOffer(
+    String offerId, {
+    required bool approve,
+    String? reason,
+    int? approvedQuantity,
+  }) async {
     if (!approve && (reason == null || reason.trim().isEmpty)) {
       throw const ItsbisaException('Tuliskan alasan penolakan');
     }
-    await _db.rpc('review_goods_donation', params: {
+    if (approve && approvedQuantity != null && approvedQuantity <= 0) {
+      throw const ItsbisaException('Jumlah yang disetujui harus lebih dari 0');
+    }
+    final params = <String, dynamic>{
       'p_goods_donation_id': offerId,
       'p_approve': approve,
       'p_reason': approve ? null : reason!.trim(),
-    });
+      if (approve && approvedQuantity != null)
+        'p_approved_quantity': approvedQuantity,
+    };
+    await _db.rpc('review_goods_donation', params: params);
   }
 
   /// S06.06: lokasi dan waktu serah terima untuk tawaran yang sudah diterima.

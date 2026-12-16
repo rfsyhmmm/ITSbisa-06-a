@@ -7,6 +7,7 @@ import 'package:itsbisa/services/goods_distribution_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 
 /// Bagian "Laporan Penyaluran" publik untuk halaman Detail Kampanye Barang (F16).
@@ -127,8 +128,13 @@ class _GoodsDistributionReportSectionState
                     scrollDirection: Axis.horizontal,
                     itemCount: data.photoUrls.length,
                     separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (_, i) => ClipRRect(
+                    itemBuilder: (context, i) => TappableImagePreview(
                       borderRadius: BorderRadius.circular(10),
+                      onTap: () => ImagePreviewDialog.showNetwork(
+                        context,
+                        data.photoUrls[i],
+                        title: 'Dokumentasi penyaluran',
+                      ),
                       child: Image.network(
                         data.photoUrls[i],
                         width: 84,

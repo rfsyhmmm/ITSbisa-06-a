@@ -10,8 +10,10 @@ import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
 
 // Milik Thoriq (donasi barang sisi donatur, F15/F08).
@@ -322,8 +324,12 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                           scrollDirection: Axis.horizontal,
                           itemCount: _photos.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, i) => ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
+                          itemBuilder: (context, i) => TappableImagePreview(
+                            onTap: () => ImagePreviewDialog.showMemory(
+                              context,
+                              _photos[i].bytes,
+                              title: 'Foto barang ${i + 1}',
+                            ),
                             child: Image.memory(
                               _photos[i].bytes,
                               width: 88,
@@ -388,7 +394,23 @@ class GoodsOfferDetailPage extends StatefulWidget {
   State<GoodsOfferDetailPage> createState() => _GoodsOfferDetailPageState();
 }
 
-class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
+class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage>
+    with RefreshVisiblePage<GoodsOfferDetailPage> {
+  @override
+  List<String> get refreshTables => const [
+    'goods_donations',
+    'goods_handovers',
+    'campaigns',
+  ];
+
+  @override
+  Map<String, String> get refreshRowFilters => {
+    'goods_donations': widget.offerId,
+  };
+
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<_OfferDetailBundle?> _future = _load();
 
   Future<_OfferDetailBundle?> _load() async {
@@ -501,8 +523,12 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
                       scrollDirection: Axis.horizontal,
                       itemCount: bundle.photoUrls.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) => ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                      itemBuilder: (context, i) => TappableImagePreview(
+                        onTap: () => ImagePreviewDialog.showNetwork(
+                          context,
+                          bundle.photoUrls[i],
+                          title: 'Foto barang ${i + 1}',
+                        ),
                         child: Image.network(
                           bundle.photoUrls[i],
                           width: 92,
@@ -550,8 +576,12 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
                     ),
                   if ((bundle.receiptPhotoUrl ?? '').isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                    TappableImagePreview(
+                      onTap: () => ImagePreviewDialog.showNetwork(
+                        context,
+                        bundle.receiptPhotoUrl!,
+                        title: 'Bukti serah terima barang',
+                      ),
                       child: Image.network(
                         bundle.receiptPhotoUrl!,
                         height: 140,

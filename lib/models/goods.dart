@@ -262,6 +262,66 @@ class GoodsPolicy {
     return true;
   }
 
+  /// Jumlah maksimal yang dapat disetujui untuk sebuah tawaran (mendukung
+  /// persetujuan sebagian sesuai sisa kuota kebutuhan).
+  static int maxApprovableQuantity({
+    required String campaignStatus,
+    DateTime? deadline,
+    required GoodsOffer offer,
+    GoodsNeed? need,
+    DateTime? now,
+  }) {
+    if (campaignStatus != 'active') return 0;
+    final referenceNow = now ?? DateTime.now();
+    if (deadline != null && !deadline.isAfter(referenceNow)) return 0;
+    if (offer.status != GoodsOfferStatus.offered) return 0;
+    if (offer.quantity <= 0) return 0;
+    if (need == null) return offer.quantity;
+    final remaining = need.remainingForApproval;
+    if (remaining <= 0) return 0;
+    return offer.quantity < remaining ? offer.quantity : remaining;
+  }
+
+  /// True jika [approvedQuantity] valid untuk disetujui pada tawaran [offer].
+  static bool canApproveOfferWithQuantity({
+    required String campaignStatus,
+    DateTime? deadline,
+    required GoodsOffer offer,
+    required int approvedQuantity,
+    GoodsNeed? need,
+    DateTime? now,
+  }) {
+    final maxQty = maxApprovableQuantity(
+      campaignStatus: campaignStatus,
+      deadline: deadline,
+      offer: offer,
+      need: need,
+      now: now,
+    );
+    return maxQty > 0 && approvedQuantity > 0 && approvedQuantity <= maxQty;
+  }
+
+  /// Memfilter daftar tawaran berdasarkan kebutuhan barang ([needId] atau
+  /// pencocokan nama barang jika tawaran belum memiliki `needId`).
+  static List<GoodsOffer> filterOffersByNeed(
+    List<GoodsOffer> offers, {
+    String? needId,
+    String? needItemName,
+  }) {
+    if (needId == null || needId.isEmpty) return List<GoodsOffer>.of(offers);
+    final normalizedName = needItemName?.trim().toLowerCase();
+    return offers.where((o) {
+      if (o.needId == needId) return true;
+      if (o.needId == null &&
+          normalizedName != null &&
+          normalizedName.isNotEmpty &&
+          o.itemName.trim().toLowerCase() == normalizedName) {
+        return true;
+      }
+      return false;
+    }).toList();
+  }
+
   static bool canRejectOffer({
     required String campaignStatus,
     required GoodsOffer offer,
@@ -296,3 +356,14 @@ class GoodsPolicy {
     return true;
   }
 }
+
+/// Helper murni untuk memfilter tawaran barang berdasarkan kebutuhan barang.
+List<GoodsOffer> filterGoodsOffers(
+  List<GoodsOffer> offers, {
+  String? needId,
+  String? needItemName,
+}) => GoodsPolicy.filterOffersByNeed(
+  offers,
+  needId: needId,
+  needItemName: needItemName,
+);

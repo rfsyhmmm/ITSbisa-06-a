@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -53,11 +55,18 @@ class StorageService {
   static String publicUrl(String bucket, String path) =>
       _storage.from(bucket).getPublicUrl(path);
 
-  /// URL sementara untuk berkas di bucket privat (dokumen, bukti transfer).
+  static const privateSignedUrlSeconds = 60;
+
+  /// Mengunduh berkas privat langsung lewat JWT sesi (Authorization header)
+  /// tanpa membuat URL publik/signed URL.
+  static Future<Uint8List> download(String bucket, String path) =>
+      _storage.from(bucket).download(path);
+
+  /// URL sementara berumur pendek (default 60 detik) untuk fallback berkas privat.
   static Future<String> signedUrl(
     String bucket,
     String path, {
-    int seconds = 3600,
+    int seconds = privateSignedUrlSeconds,
   }) => _storage.from(bucket).createSignedUrl(path, seconds);
 
   static Future<void> remove(String bucket, List<String> paths) async {
