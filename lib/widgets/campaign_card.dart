@@ -77,33 +77,14 @@ class _MoneyCardBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final categoryLabel = campaign.category.trim().isEmpty
-        ? 'Bantuan'
-        : campaign.category.trim();
     final coverHeight = isCompact ? 112.0 : 128.0;
-
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
         children: [
-          CampaignCover(
-            url: campaign.coverImageUrl,
-            height: coverHeight,
-            radius: 10,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'DANA · $categoryLabel',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-              color: AppColors.primaryDark,
-            ),
-          ),
+          _OrganizerRow(campaign: campaign),
           const SizedBox(height: 4),
           Text(
             campaign.title,
@@ -116,8 +97,6 @@ class _MoneyCardBody extends StatelessWidget {
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 4),
-          _OrganizerRow(campaign: campaign),
           const SizedBox(height: 10),
           if (fillHeight) const Spacer(),
           ClipRRect(
@@ -170,6 +149,15 @@ class _MoneyCardBody extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: fillHeight ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        CampaignCover(url: campaign.coverImageUrl, height: coverHeight),
+        if (fillHeight) Expanded(child: content) else content,
+      ],
     );
   }
 }

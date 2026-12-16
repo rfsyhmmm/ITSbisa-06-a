@@ -55,7 +55,8 @@ class AppRoutes {
       '/kampanye/laporan/tinjau'; // S08.07 (ReportDraft)
 
   // Donatur (Proses B)
-  static const campaignDetail = '/kampanye/detail'; // (Campaign)
+  // UC05 - Donation/detail (Campaign)
+  static const campaignDetail = '/kampanye/detail';
   static const donationForm = '/donasi/form'; // S05.01 (Campaign)
   static const paymentStatus = '/donasi/status'; // S05.04 (PaymentArgs)
   static const donationSuccess = '/donasi/berhasil'; // 101:5873 (PaymentArgs)

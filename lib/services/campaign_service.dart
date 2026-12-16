@@ -179,6 +179,49 @@ class CampaignService {
     return list;
   }
 
+  /// Home needs the newest eligible campaigns across both types. The money
+  /// listing RPC orders by deadline before applying its limit.
+  static Future<List<Campaign>> fetchLatestUrgentCampaigns() async {
+    final now = DateTime.now().toUtc();
+    final cutoff = now.add(const Duration(days: 7)).toIso8601String();
+    final result = <Campaign>[];
+    const pageSize = 20;
+    for (var offset = 0; ; offset += pageSize) {
+      final rows = await _db
+          .from('campaigns')
+          .select(
+            'id, owner_id, category_id, title, story, cover_image_url, is_urgent, '
+            'target_amount, collected_amount, deadline, status, created_at, '
+            'campaign_type, categories(name), profiles(full_name)',
+          )
+          .eq('status', CampaignStatus.active)
+          .inFilter('campaign_type', ['money', 'goods'])
+          .or('is_urgent.eq.true,deadline.lte.$cutoff')
+          .or('deadline.is.null,deadline.gt.${now.toIso8601String()}')
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + pageSize - 1);
+
+      // A money campaign may have reached its goal before its status updates.
+      for (final row in rows) {
+        final campaign = Campaign.fromMap({
+          ...row,
+          'owner_name': asSingle(row['profiles'])?['full_name'],
+          'category_name': asSingle(row['categories'])?['name'],
+          'is_urgent': true,
+        });
+        if (campaign.isDelisted) continue;
+        if (campaign.isMoney &&
+            (campaign.deadline == null || campaign.targetAmount <= 0)) {
+          continue;
+        }
+        result.add(campaign);
+        if (result.length == 3) return result;
+      }
+      if (rows.length < pageSize) return result;
+    }
+  }
+
   /// Daftar gabungan kampanye Dana dan Barang dari database untuk Home & Donasi (F03).
   /// [campaignType]: `null`/'all', `'money'`, atau `'goods'`.
   static Future<List<Campaign>> fetchExploreCampaigns({

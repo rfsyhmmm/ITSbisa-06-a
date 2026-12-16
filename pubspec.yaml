@@ -36,12 +36,14 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.0.0
   google_fonts: ^9.0.0
+  intl: ^0.20.3
   # Ditambahkan untuk alur kampanye & donasi:
   uuid: ^4.5.3
   url_launcher: ^6.3.1 # membuka halaman pembayaran Midtrans Snap
   file_picker: ^13.4.1 # memilih foto sampul, dokumen, dan bukti
   file_picker_web: ^4.2.2 # opsi web agar dialog pilih berkas di Chrome tidak batal prematur
   web: ^1.1.2 # membuka PDF privat dari memori Blob di browser tanpa signed URL publik
+  flutter_svg: ^2.6.0
 
 dev_dependencies:
   flutter_test:

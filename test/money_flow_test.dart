@@ -4,6 +4,7 @@ import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/donation.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/not_found_page.dart';
+import 'package:itsbisa/widgets/campaign_explore_lists.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
 
 void main() {
@@ -107,6 +108,39 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  testWidgets('Donasi on a money card opens campaign detail first', (
+    tester,
+  ) async {
+    final item = campaign();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => HorizontalMoneyCampaignList(
+              campaigns: [item],
+              onOpen: (c, {bool donate = false}) => Navigator.pushNamed(
+                context,
+                resolveCampaignCardRoute(c, donate: donate),
+                arguments: c,
+              ),
+            ),
+          ),
+        ),
+        routes: {
+          AppRoutes.campaignDetail: (context) {
+            expect(ModalRoute.of(context)?.settings.arguments, same(item));
+            return const Scaffold(body: Text('UC05'));
+          },
+          AppRoutes.donationForm: (_) => const Scaffold(body: Text('Form')),
+        },
+      ),
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Donasi'));
+    await tester.pumpAndSettle();
+    expect(find.text('UC05'), findsOneWidget);
+    expect(find.text('Form'), findsNothing);
   });
 
   testWidgets('Unknown route presents recovery page', (tester) async {
