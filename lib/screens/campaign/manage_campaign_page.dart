@@ -4,6 +4,7 @@ import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
+import 'package:itsbisa/services/donation_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
@@ -75,7 +76,15 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
 
   Future<_ManageData> _load() async {
     final id = widget.campaign.id;
-    final c = await CampaignService.fetchCampaign(id) ?? widget.campaign;
+    var c = await CampaignService.fetchCampaign(id) ?? widget.campaign;
+    // Kampanye dana yang sudah selesai: pembayaran tertunda dibatalkan
+    // otomatis agar tidak bisa dibayar lagi dan tidak menghalangi pencairan.
+    if (c.isMoney && c.status == CampaignStatus.completed) {
+      final res = await DonationService.autoCancelPendingForClosedCampaign(id);
+      if (res != null && res.settled > 0) {
+        c = await CampaignService.fetchCampaign(id) ?? c;
+      }
+    }
     final r = await Future.wait<Object?>([
       CampaignService.fetchLatestReview(id),
       CampaignService.fetchDisbursement(id),
@@ -164,7 +173,7 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
               ],
             ),
             ..._stepCards(data),
-            if (_showUpdates(c)) _updatesCard(data.updates),
+            if (_showUpdates(c)) _updatesCard(c, data.updates),
             InfoCard(
               title: 'Informasi kampanye',
               children: [
@@ -187,7 +196,7 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
     CampaignStatus.reported,
   ].contains(c.status);
 
-  Widget _updatesCard(List<CampaignUpdate> updates) {
+  Widget _updatesCard(Campaign c, List<CampaignUpdate> updates) {
     return InfoCard(
       title: 'Kabar terbaru',
       children: [
@@ -199,17 +208,45 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
               contentPadding: EdgeInsets.zero,
               title: Text(u.title),
               subtitle: Text(formatDate(u.createdAt)),
-              trailing: IconButton(
-                tooltip: 'Hapus kabar',
-                icon: const Icon(
-                  Icons.delete_outline,
-                  color: AppColors.danger,
-                ),
-                onPressed: () => _confirmDeleteUpdate(u),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Ubah kabar',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _editUpdate(c, u),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus kabar',
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: AppColors.danger,
+                    ),
+                    onPressed: () => _confirmDeleteUpdate(u),
+                  ),
+                ],
               ),
             ),
+        CardButton(
+          label: 'Tambah Kabar Terbaru',
+          onPressed: () => _editUpdate(c, null),
+        ),
       ],
     );
+  }
+
+  /// Form tambah/ubah kabar terbaru. [u] null berarti kabar baru.
+  Future<void> _editUpdate(Campaign c, CampaignUpdate? u) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _UpdateDialog(campaignId: c.id, update: u),
+    );
+    if (saved != true || !mounted) return;
+    showSnack(
+      context,
+      u == null ? 'Kabar terbaru ditambahkan' : 'Kabar terbaru diperbarui',
+    );
+    _refresh();
   }
 
   Future<void> _confirmDeleteUpdate(CampaignUpdate u) async {
@@ -524,5 +561,93 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
       default:
         return const [];
     }
+  }
+}
+
+class _UpdateDialog extends StatefulWidget {
+  const _UpdateDialog({required this.campaignId, this.update});
+
+  final String campaignId;
+  final CampaignUpdate? update;
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final _title = TextEditingController(text: widget.update?.title);
+  late final _content = TextEditingController(text: widget.update?.content);
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _content.dispose();
+    super.dispose();
+  }
+
+  String? _required(String? v) =>
+      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
+
+  Future<void> _save() async {
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await CampaignService.saveUpdate(
+        campaignId: widget.campaignId,
+        id: widget.update?.id,
+        title: _title.text,
+        content: _content.text,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showSnack(context, friendlyError(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.update == null ? 'Tambah kabar terbaru' : 'Ubah kabar terbaru',
+      ),
+      content: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _title,
+                maxLength: 150,
+                decoration: const InputDecoration(labelText: 'Judul'),
+                validator: _required,
+              ),
+              TextFormField(
+                controller: _content,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(labelText: 'Isi kabar'),
+                validator: _required,
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context, false),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+        ),
+      ],
+    );
   }
 }

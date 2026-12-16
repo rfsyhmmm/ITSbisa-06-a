@@ -193,6 +193,28 @@ class DonationService {
     );
   }
 
+  static final Set<String> _autoCancelled = {};
+
+  /// Membatalkan otomatis semua pembayaran tertunda pada kampanye yang sudah
+  /// selesai (target tercapai atau tenggat habis), agar donatur tidak bisa
+  /// lagi menyelesaikan pembayaran lama dan pencairan tidak terhalang.
+  /// Dijalankan sekali per kampanye per sesi; kegagalan diabaikan karena
+  /// transaksi tetap kedaluwarsa sendiri setelah 24 jam.
+  static Future<CancelDonationResult?> autoCancelPendingForClosedCampaign(
+    String campaignId,
+  ) async {
+    if (!_autoCancelled.add(campaignId)) return null;
+    try {
+      return await cancelDonation(
+        campaignId: campaignId,
+        reason: 'campaign_closed',
+      );
+    } catch (_) {
+      _autoCancelled.remove(campaignId);
+      return null;
+    }
+  }
+
   /// Membatalkan pembayaran tertunda (satuan oleh donatur/admin atau massal oleh penggalang).
   static Future<CancelDonationResult> cancelDonation({
     String? donationId,
@@ -291,6 +313,6 @@ class DonationService {
   // Kolom payment_transactions dibatasi grant: jangan pakai `*` untuk tabel itu.
   static const _select =
       'id, request_id, campaign_id, amount, status, is_anonymous, message, paid_at, created_at, '
-      'campaigns(title, cover_image_url), '
+      'campaigns(title, cover_image_url, status, deadline), '
       'payment_transactions(order_id, payment_type, status, redirect_url, expiry_time)';
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/wave_background.dart';
 
 class HomeBottomWave extends StatelessWidget {
@@ -112,12 +113,14 @@ class HomeHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: navy, width: 2),
+                      // Sama dengan avatar di halaman Profil.
+                      const CircleAvatar(
+                        radius: 14,
+                        backgroundColor: AppColors.avatarLight,
+                        child: Icon(
+                          Icons.person_outline,
+                          size: 16,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                       const SizedBox(width: 4),

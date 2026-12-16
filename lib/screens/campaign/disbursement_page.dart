@@ -49,6 +49,19 @@ class _DisbursementPageState extends State<DisbursementPage>
     final campaign = await CampaignService.fetchCampaign(id) ?? widget.campaign;
     final payout = await CampaignService.fetchMyProfile();
     final disbursement = await CampaignService.fetchDisbursement(id);
+    // Kampanye selesai: batalkan otomatis pembayaran tertunda sebelum
+    // pengajuan pencairan, tanpa perlu menekan tombol manual.
+    if (campaign.status == CampaignStatus.completed && disbursement == null) {
+      final res = await DonationService.autoCancelPendingForClosedCampaign(id);
+      if (res != null && res.settled > 0) {
+        // Ada pembayaran yang ternyata berhasil: muat ulang perolehan dana.
+        return (
+          await CampaignService.fetchCampaign(id) ?? campaign,
+          payout,
+          disbursement,
+        );
+      }
+    }
     return (campaign, payout, disbursement);
   }
 

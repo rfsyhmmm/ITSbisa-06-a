@@ -75,14 +75,28 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
   @override
   Future<void> refreshVisibleData() => _refresh();
 
+  @override
+  void initState() {
+    super.initState();
+    CampaignService.myProfileName.addListener(_onProfileName);
+  }
+
+  @override
+  void dispose() {
+    CampaignService.myProfileName.removeListener(_onProfileName);
+    super.dispose();
+  }
+
+  void _onProfileName() {
+    if (mounted) setState(() {});
+  }
+
   String? _cachedDisplayName;
   late Future<_HomeData> _future = _load();
 
   Future<String?> _fetchProfileName() async {
     try {
-      final profile = await CampaignService.fetchMyProfile();
-      final trimmed = profile.fullName?.trim() ?? '';
-      return trimmed.isEmpty ? null : trimmed;
+      return await CampaignService.fetchMyProfileName() ?? _cachedDisplayName;
     } catch (_) {
       return _cachedDisplayName;
     }
@@ -158,8 +172,15 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
               future: _future,
               builder: (context, snap) {
                 final data = snap.data;
+                // Nama terbaru dari Profil (langsung berubah setelah diganti),
+                // lalu hasil muat Home, baru metadata/email sebagai cadangan.
+                final published = CampaignService.myProfileName.value;
+                final latest = published != null && published.uid == user?.id
+                    ? published.name
+                    : null;
                 final name = resolveGreetingName(
-                  profileFullName: data?.displayName ?? _cachedDisplayName,
+                  profileFullName:
+                      latest ?? data?.displayName ?? _cachedDisplayName,
                   metadataFullName: user?.userMetadata?['full_name']
                       ?.toString(),
                   email: user?.email,

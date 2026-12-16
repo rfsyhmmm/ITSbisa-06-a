@@ -28,7 +28,7 @@ StatusTone goodsOfferTone(String status) => switch (status) {
   _ => StatusTone.neutral,
 };
 
-Color _offerOverlineColor(String status) => switch (status) {
+Color goodsOfferColor(String status) => switch (status) {
   GoodsOfferStatus.received => AppColors.success,
   GoodsOfferStatus.rejected || GoodsOfferStatus.cancelled => AppColors.danger,
   GoodsOfferStatus.offered => AppColors.warning,
@@ -492,7 +492,7 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage>
           children: [
             InfoCard(
               overline: o.statusLabel,
-              overlineColor: _offerOverlineColor(o.status),
+              overlineColor: goodsOfferColor(o.status),
               children: [
                 AmountText(
                   '${formatThousands(o.quantity)} ${o.unit} ${o.itemName}',
