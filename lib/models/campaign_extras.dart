@@ -69,16 +69,74 @@ class CampaignUpdate {
 /// Laporan penggunaan dana (tabel `fund_usage_reports` + `report_evidence`).
 class FundReport {
   const FundReport({
+    this.id,
     required this.description,
     required this.totalUsed,
     required this.evidenceUrls,
     this.createdAt,
   });
 
+  final String? id;
   final String description;
   final int totalUsed;
   final List<String> evidenceUrls;
   final DateTime? createdAt;
+}
+
+/// Ringkasan alokasi & pelaporan dana kampanye (RPC `get_campaign_fund_summary`).
+class CampaignFundSummary {
+  const CampaignFundSummary({
+    required this.campaignId,
+    required this.campaignStatus,
+    required this.collectedAmount,
+    required this.disbursedAmount,
+    this.disbursedAt,
+    required this.totalReported,
+    required this.remainingUnreported,
+    required this.reportCount,
+  });
+
+  final String campaignId;
+  final String campaignStatus;
+  final int collectedAmount;
+  final int disbursedAmount;
+  final DateTime? disbursedAt;
+  final int totalReported;
+  final int remainingUnreported;
+  final int reportCount;
+
+  bool get isDisbursed =>
+      disbursedAmount > 0 ||
+      campaignStatus == 'disbursed' ||
+      campaignStatus == 'reported';
+
+  bool get hasRemainingToReport =>
+      disbursedAmount > 0 && remainingUnreported > 0;
+
+  bool get isFullyReported =>
+      disbursedAmount > 0 && remainingUnreported <= 0 && reportCount > 0;
+
+  factory CampaignFundSummary.fromMap(Map<String, dynamic> m) =>
+      CampaignFundSummary(
+        campaignId: (m['campaign_id'] ?? '') as String,
+        campaignStatus: (m['campaign_status'] ?? '') as String,
+        collectedAmount: asInt(m['collected_amount']),
+        disbursedAmount: asInt(m['disbursed_amount']),
+        disbursedAt: asDate(m['disbursed_at']),
+        totalReported: asInt(m['total_reported']),
+        remainingUnreported: asInt(m['remaining_unreported']),
+        reportCount: asInt(m['report_count']),
+      );
+}
+
+/// Menghitung sisa dana pencairan yang belum dilaporkan dari daftar laporan.
+int calculateRemainingReportable({
+  required int disbursedAmount,
+  required List<FundReport> reports,
+}) {
+  if (disbursedAmount <= 0) return 0;
+  final totalReported = reports.fold<int>(0, (sum, r) => sum + r.totalUsed);
+  return (disbursedAmount - totalReported).clamp(0, disbursedAmount);
 }
 
 /// Status pencairan (tabel `disbursements`).

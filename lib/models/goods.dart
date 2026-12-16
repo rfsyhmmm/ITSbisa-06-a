@@ -24,7 +24,7 @@ class GoodsNeedDraft {
   String get label => '$itemName · $targetQuantity $unit';
 }
 
-/// Satu baris `campaign_goods_needs` + jumlah yang sudah diterima.
+/// Satu baris `campaign_goods_needs` + jumlah yang sudah diterima & disetujui.
 class GoodsNeed {
   const GoodsNeed({
     required this.id,
@@ -34,6 +34,7 @@ class GoodsNeed {
     required this.unit,
     this.description,
     this.receivedQuantity = 0,
+    this.acceptedQuantity = 0,
   });
 
   final String id;
@@ -48,13 +49,30 @@ class GoodsNeed {
   /// Jumlah dari tawaran berstatus `received` untuk kebutuhan ini.
   final int receivedQuantity;
 
+  /// Jumlah dari tawaran berstatus `accepted` (disetujui/dijadwalkan) untuk kebutuhan ini.
+  final int acceptedQuantity;
+
   /// Alias untuk kode sisi donatur.
   int get quantityNeeded => targetQuantity;
   int get quantityReceived => receivedQuantity;
 
-  /// Sisa yang masih dibutuhkan.
+  /// Total jumlah yang sudah terikat (diterima + disetujui/dijadwalkan).
+  int get committedQuantity => receivedQuantity + acceptedQuantity;
+
+  /// Sisa yang masih dibutuhkan (berdasarkan barang yang benar-benar diterima).
   int get remaining =>
       targetQuantity > receivedQuantity ? targetQuantity - receivedQuantity : 0;
+
+  /// Sisa kuota yang masih dapat ditawarkan / disetujui tanpa melampaui target.
+  int get remainingForApproval => targetQuantity > committedQuantity
+      ? targetQuantity - committedQuantity
+      : 0;
+
+  /// True jika barang yang benar-benar diterima sudah mencapai target.
+  bool get isTargetFulfilled => receivedQuantity >= targetQuantity;
+
+  /// True jika total diterima + disetujui sudah memenuhi target.
+  bool get isQuotaFull => committedQuantity >= targetQuantity;
 
   /// Nilai 0.0 sampai 1.0 untuk progress bar.
   double get progress {
@@ -62,26 +80,34 @@ class GoodsNeed {
     return (receivedQuantity / targetQuantity).clamp(0.0, 1.0).toDouble();
   }
 
-  factory GoodsNeed.fromMap(Map<String, dynamic> m, {int received = 0}) =>
-      GoodsNeed(
-        id: m['id'] as String,
-        campaignId: (m['campaign_id'] ?? '') as String,
-        itemName: (m['item_name'] ?? '') as String,
-        targetQuantity: asInt(m['target_quantity']),
-        unit: (m['unit'] ?? '') as String,
-        description: m['description'] as String?,
-        receivedQuantity: received,
-      );
+  factory GoodsNeed.fromMap(
+    Map<String, dynamic> m, {
+    int received = 0,
+    int accepted = 0,
+  }) => GoodsNeed(
+    id: m['id'] as String,
+    campaignId: (m['campaign_id'] ?? '') as String,
+    itemName: (m['item_name'] ?? '') as String,
+    targetQuantity: asInt(m['target_quantity']),
+    unit: (m['unit'] ?? '') as String,
+    description: m['description'] as String?,
+    receivedQuantity: received,
+    acceptedQuantity: accepted,
+  );
 
-  GoodsNeed withReceived(int value) => GoodsNeed(
+  GoodsNeed withQuotas({required int received, int accepted = 0}) => GoodsNeed(
     id: id,
     campaignId: campaignId,
     itemName: itemName,
     targetQuantity: targetQuantity,
     unit: unit,
     description: description,
-    receivedQuantity: value,
+    receivedQuantity: received,
+    acceptedQuantity: accepted,
   );
+
+  GoodsNeed withReceived(int value) =>
+      withQuotas(received: value, accepted: acceptedQuantity);
 }
 
 /// Status `goods_donations.status` di database.
@@ -212,5 +238,61 @@ class GoodsOffer {
       handover: handover == null ? null : GoodsHandover.fromMap(handover),
       photoPaths: photos,
     );
+  }
+}
+
+/// Aturan integritas aksi donasi barang di sisi klien (cermin dari migrasi 008).
+class GoodsPolicy {
+  GoodsPolicy._();
+
+  static bool canApproveOffer({
+    required String campaignStatus,
+    DateTime? deadline,
+    required GoodsOffer offer,
+    GoodsNeed? need,
+    DateTime? now,
+  }) {
+    if (campaignStatus != 'active') return false;
+    final referenceNow = now ?? DateTime.now();
+    if (deadline != null && !deadline.isAfter(referenceNow)) return false;
+    if (offer.status != GoodsOfferStatus.offered) return false;
+    if (need != null && offer.quantity > need.remainingForApproval) {
+      return false;
+    }
+    return true;
+  }
+
+  static bool canRejectOffer({
+    required String campaignStatus,
+    required GoodsOffer offer,
+  }) {
+    if (campaignStatus != 'active' && campaignStatus != 'completed') {
+      return false;
+    }
+    return offer.status == GoodsOfferStatus.offered;
+  }
+
+  static bool canScheduleHandover({
+    required String campaignStatus,
+    required GoodsOffer offer,
+  }) {
+    if (campaignStatus != 'active' && campaignStatus != 'completed') {
+      return false;
+    }
+    return offer.status == GoodsOfferStatus.accepted;
+  }
+
+  static bool canConfirmReceipt({
+    required String campaignStatus,
+    required GoodsOffer offer,
+    GoodsNeed? need,
+  }) {
+    if (campaignStatus != 'active' && campaignStatus != 'completed') {
+      return false;
+    }
+    if (offer.status != GoodsOfferStatus.accepted) return false;
+    if (offer.handover == null) return false;
+    if (need != null && offer.quantity > need.remaining) return false;
+    return true;
   }
 }

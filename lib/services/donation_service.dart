@@ -3,6 +3,24 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:itsbisa/models/donation.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
+import 'package:itsbisa/utils/parse.dart';
+
+/// Hasil pembatalan pembayaran tertunda dari Edge Function `cancel-donation`.
+class CancelDonationResult {
+  const CancelDonationResult({
+    required this.result,
+    this.processed = 0,
+    this.cancelled = 0,
+    this.settled = 0,
+    this.manualReview = 0,
+  });
+
+  final String result;
+  final int processed;
+  final int cancelled;
+  final int settled;
+  final int manualReview;
+}
 
 /// Donasi dan pembayaran Midtrans (F07, F08).
 class DonationService {
@@ -68,6 +86,41 @@ class DonationService {
     await _db.functions.invoke(
       'sync-donation-status',
       body: {'donation_id': ?donationId, 'campaign_id': ?campaignId},
+    );
+  }
+
+  /// Membatalkan pembayaran tertunda (satuan oleh donatur/admin atau massal oleh penggalang).
+  static Future<CancelDonationResult> cancelDonation({
+    String? donationId,
+    String? campaignId,
+    String? reason,
+  }) async {
+    final normalizedReason = (reason ?? '').trim();
+    final res = await _db.functions.invoke(
+      'cancel-donation',
+      body: {
+        'donation_id': ?donationId,
+        'campaign_id': ?campaignId,
+        if (normalizedReason.isNotEmpty) 'reason': normalizedReason,
+      },
+    );
+    final data = res.data;
+    if (data is! Map) {
+      throw const ItsbisaException('Pembayaran belum dapat dibatalkan.');
+    }
+    if (data['error'] is String && (data['error'] as String).isNotEmpty) {
+      throw ItsbisaException(data['error'] as String);
+    }
+    final result = data['result'];
+    if (result is! String || result.isEmpty) {
+      throw const ItsbisaException('Pembayaran belum dapat dibatalkan.');
+    }
+    return CancelDonationResult(
+      result: result,
+      processed: asInt(data['processed']),
+      cancelled: asInt(data['cancelled']),
+      settled: asInt(data['settled']),
+      manualReview: asInt(data['manual_review']),
     );
   }
 

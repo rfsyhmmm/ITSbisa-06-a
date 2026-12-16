@@ -55,106 +55,111 @@ class _GoodsCampaignDetailPageState extends State<GoodsCampaignDetailPage> {
     final c = widget.campaign;
     final uid = _uid;
     final isOwner = uid != null && c.ownerId == uid;
+    final isDeadlineOpen =
+        c.deadline == null || c.deadline!.isAfter(DateTime.now());
 
-    return ItsPage(
-      title: 'Detail Kampanye',
-      onRefresh: _refresh,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.share_outlined),
-          tooltip: 'Bagikan kampanye',
-          onPressed: () => ShareCampaignSheet.show(context, c),
-        ),
-      ],
-      bottom: !isOwner && c.isActive
-          ? PrimaryButton(
-              label: 'Tawarkan Barang',
-              onPressed: () => _go(AppRoutes.goodsOffer),
-            )
-          : null,
-      children: [
-        _SummaryCard(campaign: c),
-        if (isOwner)
-          InfoCard(
-            overline: joinLabel(['Kampanye Anda', c.statusLabel]),
-            title: 'Kelola kampanye barang',
-            titleSize: 16,
-            children: [
-              const CardText(
-                'Pantau tawaran masuk dan catat penyaluran barang.',
-              ),
-              CardButton(
-                label: 'Kelola Tawaran Barang',
-                onPressed: () => _go(AppRoutes.goodsManage),
-              ),
-              CardButton(
-                label: 'Catat Penyaluran',
-                onPressed: () => _go(AppRoutes.goodsDistribution),
-              ),
-            ],
-          ),
-        InfoCard(
-          title: 'Tentang kampanye',
-          children: [
-            CardText(
-              c.story.trim().isEmpty
-                  ? 'Belum ada deskripsi kampanye.'
-                  : c.story.trim(),
+    return FutureBuilder<List<GoodsNeed>>(
+      future: _future,
+      builder: (context, snap) {
+        final needs = snap.data;
+        final hasOpenQuota =
+            needs != null && needs.any((n) => n.remainingForApproval > 0);
+        final canOffer =
+            !isOwner && c.isActive && isDeadlineOpen && hasOpenQuota;
+
+        return ItsPage(
+          title: 'Detail Kampanye',
+          onRefresh: _refresh,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.share_outlined),
+              tooltip: 'Bagikan kampanye',
+              onPressed: () => ShareCampaignSheet.show(context, c),
             ),
           ],
-        ),
-        InfoCard(
-          title: 'Kebutuhan barang',
+          bottom: canOffer
+              ? PrimaryButton(
+                  label: 'Tawarkan Barang',
+                  onPressed: () => _go(AppRoutes.goodsOffer),
+                )
+              : null,
           children: [
-            FutureBuilder<List<GoodsNeed>>(
-              future: _future,
-              builder: (context, snap) {
-                if (snap.hasError) {
-                  return ErrorRetry(error: snap.error!, onRetry: _refresh);
-                }
-                final needs = snap.data;
-                if (needs == null) {
-                  return const Padding(
+            _SummaryCard(campaign: c),
+            if (isOwner)
+              InfoCard(
+                overline: joinLabel(['Kampanye Anda', c.statusLabel]),
+                title: 'Kelola kampanye barang',
+                titleSize: 16,
+                children: [
+                  const CardText(
+                    'Pantau tawaran masuk dan catat penyaluran barang.',
+                  ),
+                  CardButton(
+                    label: 'Kelola Tawaran Barang',
+                    onPressed: () => _go(AppRoutes.goodsManage),
+                  ),
+                  CardButton(
+                    label: 'Catat Penyaluran',
+                    onPressed: () => _go(AppRoutes.goodsDistribution),
+                  ),
+                ],
+              ),
+            InfoCard(
+              title: 'Tentang kampanye',
+              children: [
+                CardText(
+                  c.story.trim().isEmpty
+                      ? 'Belum ada deskripsi kampanye.'
+                      : c.story.trim(),
+                ),
+              ],
+            ),
+            InfoCard(
+              title: 'Kebutuhan barang',
+              children: [
+                if (snap.hasError)
+                  ErrorRetry(error: snap.error!, onRetry: _refresh)
+                else if (needs == null)
+                  const Padding(
                     padding: EdgeInsets.all(16),
                     child: Center(child: CircularProgressIndicator()),
-                  );
-                }
-                if (needs.isEmpty) {
-                  return const CardText(
+                  )
+                else if (needs.isEmpty)
+                  const CardText(
                     'Pemilik belum menambahkan daftar kebutuhan.',
                     muted: true,
-                  );
-                }
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final n in needs) _NeedTile(need: n),
-                    const CardText(
-                      'Perolehan bertambah setelah barang dikonfirmasi '
-                      'diterima oleh penggalang.',
-                      muted: true,
-                    ),
-                  ],
-                );
-              },
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final n in needs) _NeedTile(need: n),
+                      const CardText(
+                        'Perolehan bertambah setelah barang dikonfirmasi '
+                        'diterima oleh penggalang.',
+                        muted: true,
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            const InfoCard(
+              title: 'Cara membantu',
+              children: [
+                CardText(
+                  'Pilih kebutuhan → Tawarkan barang → Tinjauan penggalang → Serah terima.',
+                  muted: true,
+                ),
+              ],
+            ),
+            GoodsDistributionReportSection(
+              campaign: c,
+              padding: EdgeInsets.zero,
+              onOpenFullReport: () => _go(AppRoutes.goodsReport),
             ),
           ],
-        ),
-        const InfoCard(
-          title: 'Cara membantu',
-          children: [
-            CardText(
-              'Pilih kebutuhan → Tawarkan barang → Tinjauan penggalang → Serah terima.',
-              muted: true,
-            ),
-          ],
-        ),
-        GoodsDistributionReportSection(
-          campaign: c,
-          padding: EdgeInsets.zero,
-          onOpenFullReport: () => _go(AppRoutes.goodsReport),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -263,6 +268,16 @@ class _NeedTile extends StatelessWidget {
               color: AppColors.primaryDark,
             ),
           ),
+          if (n.acceptedQuantity > 0) ...[
+            const SizedBox(height: 2),
+            Text(
+              '${n.acceptedQuantity} ${n.unit} sedang diproses · sisa kuota ${n.remainingForApproval} ${n.unit}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
         ],
       ),
     );

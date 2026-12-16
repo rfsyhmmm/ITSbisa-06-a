@@ -104,19 +104,28 @@ class CampaignService {
     int limit = 20,
     int offset = 0,
   }) async {
+    final effectiveStatuses =
+        statuses ?? (activeOnly ? const [CampaignStatus.active] : null);
     final rows = await _db.rpc(
       'get_money_campaigns',
       params: {
         'p_search': search,
         'p_category_id': categoryId,
         'p_urgent_only': urgentOnly,
-        'p_statuses':
-            statuses ?? (activeOnly ? [CampaignStatus.active] : null),
+        'p_statuses': effectiveStatuses,
         'p_limit': limit,
         'p_offset': offset,
       },
     );
-    return _toCampaigns(rows);
+    final list = _toCampaigns(rows);
+    final activeListOnly =
+        effectiveStatuses != null &&
+        effectiveStatuses.length == 1 &&
+        effectiveStatuses.first == CampaignStatus.active;
+    if (activeListOnly) {
+      return list.where((c) => !c.isDelisted).toList();
+    }
+    return list;
   }
 
   /// Daftar gabungan kampanye Dana dan Barang dari database untuk Home & Donasi (F03).
@@ -219,7 +228,16 @@ class CampaignService {
       q = q.eq('category_id', categoryId);
     }
     if (statuses != null) q = q.inFilter('status', statuses);
-    final fetchLimit = (search != null && search.trim().isNotEmpty) || urgentOnly
+    final activeGoodsListOnly =
+        ownerId == null &&
+        campaignId == null &&
+        statuses != null &&
+        statuses.length == 1 &&
+        statuses.first == CampaignStatus.active;
+    final fetchLimit =
+        (search != null && search.trim().isNotEmpty) ||
+            urgentOnly ||
+            activeGoodsListOnly
         ? 100
         : limit;
     final rows = await q.order('created_at', ascending: false).limit(fetchLimit);
@@ -231,6 +249,11 @@ class CampaignService {
       m['owner_name'] = asSingle(r['profiles'])?['full_name'] ?? 'Penggalang ITS';
       return Campaign.fromMap(m);
     }).where((c) {
+      if (activeGoodsListOnly &&
+          c.deadline != null &&
+          !c.deadline!.isAfter(now)) {
+        return false;
+      }
       if (qText.isNotEmpty) {
         final matchTitle = c.title.toLowerCase().contains(qText);
         final matchCat = c.category.toLowerCase().contains(qText);
@@ -335,28 +358,73 @@ class CampaignService {
     }
   }
 
-  static Future<FundReport?> fetchReport(String campaignId) async {
-    final row = await _db
+  static Future<List<FundReport>> fetchReports(String campaignId) async {
+    final rows = await _db
         .from('fund_usage_reports')
         .select(
-          'description, total_used, created_at, report_evidence(file_path)',
+          'id, description, total_used, created_at, report_evidence(file_path)',
         )
         .eq('campaign_id', campaignId)
-        .maybeSingle();
-    if (row == null) return null;
-    final evidence = (row['report_evidence'] as List? ?? const [])
-        .map(
-          (e) => StorageService.publicUrl(
-            Buckets.reportEvidence,
-            e['file_path'] as String,
-          ),
-        )
-        .toList();
-    return FundReport(
-      description: row['description'] as String,
-      totalUsed: asInt(row['total_used']),
-      evidenceUrls: evidence,
-      createdAt: asDate(row['created_at']),
+        .order('created_at', ascending: false);
+    return rows.map((row) {
+      final evidence = (row['report_evidence'] as List? ?? const [])
+          .map(
+            (e) => StorageService.publicUrl(
+              Buckets.reportEvidence,
+              e['file_path'] as String,
+            ),
+          )
+          .toList();
+      return FundReport(
+        id: row['id'] as String?,
+        description: (row['description'] ?? '') as String,
+        totalUsed: asInt(row['total_used']),
+        evidenceUrls: evidence,
+        createdAt: asDate(row['created_at']),
+      );
+    }).toList();
+  }
+
+  static Future<FundReport?> fetchReport(String campaignId) async {
+    final reports = await fetchReports(campaignId);
+    return reports.isEmpty ? null : reports.first;
+  }
+
+  static Future<CampaignFundSummary?> fetchFundSummary(
+    String campaignId, {
+    Campaign? fallbackCampaign,
+    List<FundReport>? fallbackReports,
+  }) async {
+    try {
+      final res = await _db.rpc(
+        'get_campaign_fund_summary',
+        params: {'p_campaign_id': campaignId},
+      );
+      final row = asSingle(res);
+      if (row != null) return CampaignFundSummary.fromMap(row);
+    } catch (_) {
+      // Fallback ke data lokal jika RPC belum tersedia di database.
+    }
+    if (fallbackCampaign == null || !fallbackCampaign.isMoney) return null;
+    final reports = fallbackReports ?? const <FundReport>[];
+    final totalReported = reports.fold<int>(0, (sum, r) => sum + r.totalUsed);
+    final isDisbursed =
+        fallbackCampaign.status == CampaignStatus.disbursed ||
+        fallbackCampaign.status == CampaignStatus.reported ||
+        reports.isNotEmpty;
+    final disbursedAmount = isDisbursed ? fallbackCampaign.collectedAmount : 0;
+    final remaining = calculateRemainingReportable(
+      disbursedAmount: disbursedAmount,
+      reports: reports,
+    );
+    return CampaignFundSummary(
+      campaignId: fallbackCampaign.id,
+      campaignStatus: fallbackCampaign.status,
+      collectedAmount: fallbackCampaign.collectedAmount,
+      disbursedAmount: disbursedAmount,
+      totalReported: totalReported,
+      remainingUnreported: remaining,
+      reportCount: reports.length,
     );
   }
 

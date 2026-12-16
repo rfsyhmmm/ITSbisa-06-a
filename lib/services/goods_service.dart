@@ -18,7 +18,7 @@ class GoodsService {
 
   static SupabaseClient get _db => Supabase.instance.client;
 
-  /// Kebutuhan barang + jumlah yang sudah diterima per kebutuhan.
+  /// Kebutuhan barang + jumlah yang sudah diterima & disetujui per kebutuhan.
   static Future<List<GoodsNeed>> fetchNeeds(String campaignId) async {
     final rows = await _db
         .from('campaign_goods_needs')
@@ -28,19 +28,60 @@ class GoodsService {
     final needs = rows.map(GoodsNeed.fromMap).toList();
     if (needs.isEmpty) return needs;
 
-    // Hanya tawaran berstatus received yang dihitung sebagai progres.
-    final received = await _db
-        .from('goods_donations')
-        .select('need_id, quantity')
-        .eq('campaign_id', campaignId)
-        .eq('status', GoodsOfferStatus.received);
-    final totals = <String, int>{};
-    for (final r in received) {
-      final needId = r['need_id'] as String?;
-      if (needId == null) continue;
-      totals[needId] = (totals[needId] ?? 0) + ((r['quantity'] as num?)?.toInt() ?? 0);
+    final receivedTotals = <String, int>{};
+    final acceptedTotals = <String, int>{};
+    var loadedFromRpc = false;
+
+    try {
+      final quotaRows = await _db.rpc(
+        'get_goods_need_quotas',
+        params: {'p_campaign_id': campaignId},
+      );
+      if (quotaRows is List && quotaRows.isNotEmpty) {
+        for (final row in quotaRows) {
+          if (row is! Map) continue;
+          final needId = row['need_id'] as String?;
+          if (needId == null) continue;
+          receivedTotals[needId] =
+              (row['received_quantity'] as num?)?.toInt() ?? 0;
+          acceptedTotals[needId] =
+              (row['accepted_quantity'] as num?)?.toInt() ?? 0;
+        }
+        loadedFromRpc = true;
+      }
+    } catch (_) {
+      // Fallback di bawah jika RPC migrasi 008 belum tersedia di database.
     }
-    return [for (final n in needs) n.withReceived(totals[n.id] ?? 0)];
+
+    if (!loadedFromRpc) {
+      final donations = await _db
+          .from('goods_donations')
+          .select('need_id, quantity, status')
+          .eq('campaign_id', campaignId)
+          .inFilter('status', [
+            GoodsOfferStatus.received,
+            GoodsOfferStatus.accepted,
+          ]);
+      for (final r in donations) {
+        final needId = r['need_id'] as String?;
+        if (needId == null) continue;
+        final qty = (r['quantity'] as num?)?.toInt() ?? 0;
+        final status = r['status'] as String?;
+        if (status == GoodsOfferStatus.received) {
+          receivedTotals[needId] = (receivedTotals[needId] ?? 0) + qty;
+        } else if (status == GoodsOfferStatus.accepted) {
+          acceptedTotals[needId] = (acceptedTotals[needId] ?? 0) + qty;
+        }
+      }
+    }
+
+    return [
+      for (final n in needs)
+        n.withQuotas(
+          received: receivedTotals[n.id] ?? 0,
+          accepted: acceptedTotals[n.id] ?? 0,
+        ),
+    ];
   }
 
   /// Semua tawaran untuk kampanye ini (pemilik dan admin dapat membaca).

@@ -97,8 +97,20 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
     }
   }
 
+  bool get _isCampaignOpen =>
+      widget.campaign.isActive &&
+      (widget.campaign.deadline == null ||
+          widget.campaign.deadline!.isAfter(DateTime.now()));
+
   Future<void> _submit(List<GoodsNeed> openNeeds) async {
     if (_submitting) return;
+    if (!_isCampaignOpen) {
+      setState(
+        () => _error =
+            'Kampanye ini sudah berakhir atau melewati tenggat sehingga tidak lagi menerima tawaran barang.',
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final selectedId = _needId ?? openNeeds.firstOrNull?.id;
@@ -173,7 +185,8 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
           );
         }
 
-        final open = needs.where((n) => n.remaining > 0).toList();
+        final isOpen = _isCampaignOpen;
+        final open = needs.where((n) => n.remainingForApproval > 0).toList();
         final activeNeedId = open.any((n) => n.id == _needId)
             ? _needId
             : open.firstOrNull?.id;
@@ -186,7 +199,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
             bottom: PrimaryButton(
               label: 'Kirim Tawaran',
               isLoading: _submitting,
-              onPressed: open.isEmpty ? null : () => _submit(open),
+              onPressed: (!isOpen || open.isEmpty) ? null : () => _submit(open),
             ),
             children: [
               InfoCard(
@@ -203,9 +216,14 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                 title: 'Rincian tawaran',
                 titleSize: 16,
                 children: [
-                  if (open.isEmpty)
+                  if (!isOpen)
                     const CardText(
-                      'Semua kebutuhan barang telah terpenuhi. Terima kasih!',
+                      'Kampanye ini sudah berakhir atau melewati tenggat sehingga tidak lagi menerima tawaran barang.',
+                      color: AppColors.danger,
+                    )
+                  else if (open.isEmpty)
+                    const CardText(
+                      'Semua kebutuhan barang telah terpenuhi atau sedang dalam proses serah terima. Terima kasih!',
                       muted: true,
                     )
                   else ...[
@@ -218,7 +236,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                           DropdownMenuItem(
                             value: n.id,
                             child: Text(
-                              '${n.itemName} · Tersisa ${n.remaining} ${n.unit}',
+                              '${n.itemName} · Tersisa ${n.remainingForApproval} ${n.unit}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -227,6 +245,15 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                       validator: (v) =>
                           v == null ? 'Pilih kebutuhan barang' : null,
                     ),
+                    if (selected != null && selected.acceptedQuantity > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: CardText(
+                          '${selected.acceptedQuantity} ${selected.unit} sedang diproses · '
+                          'sisa kuota ${selected.remainingForApproval} ${selected.unit}',
+                          muted: true,
+                        ),
+                      ),
                     const FieldLabel('Jumlah'),
                     TextFormField(
                       controller: _qty,
@@ -235,7 +262,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                       decoration: InputDecoration(
                         hintText: selected == null
                             ? '0'
-                            : 'Maks. ${selected.remaining}',
+                            : 'Maks. ${selected.remainingForApproval}',
                         suffixText: selected?.unit,
                       ),
                       validator: (v) {
@@ -243,8 +270,9 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                         if (qty == null || qty <= 0) {
                           return 'Isi jumlah lebih dari 0';
                         }
-                        if (selected != null && qty > selected.remaining) {
-                          return 'Melebihi sisa kebutuhan (${selected.remaining} ${selected.unit})';
+                        if (selected != null &&
+                            qty > selected.remainingForApproval) {
+                          return 'Melebihi sisa kuota (${selected.remainingForApproval} ${selected.unit})';
                         }
                         return null;
                       },
