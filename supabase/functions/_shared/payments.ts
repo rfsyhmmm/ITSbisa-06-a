@@ -38,5 +38,45 @@ export async function reconcile(orderId: string) {
   return data;
 }
 
+export async function cancelPayment(orderId: string, reason?: string): Promise<string> {
+  const status = await getPaymentStatus(orderId);
+  if (!status) {
+    const { data, error } = await adminClient().rpc("cancel_pending_donation_local", {
+      p_order_id: orderId,
+      p_reason: reason ?? null,
+    });
+    if (error) throw error;
+    return String(data);
+  }
+  if (status.transaction_status !== "pending") {
+    const { data, error } = await adminClient().rpc("apply_payment_notification", {
+      p_payload: { ...status, order_id: orderId, received_at: new Date().toISOString() },
+    });
+    if (error) throw error;
+    return String(data);
+  }
+  const response = await fetch(`${coreApiBaseUrl()}/v2/${encodeURIComponent(orderId)}/cancel`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Basic ${btoa(`${midtransServerKey()}:`)}`,
+    },
+    signal: AbortSignal.timeout(15000),
+  });
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  const statusCode = body?.status_code != null ? String(body.status_code) : null;
+  const isIgnorable = response.status === 412 || response.status === 404 || statusCode === "412" || statusCode === "404";
+  if (!isIgnorable && (!response.ok || (statusCode != null && !statusCode.startsWith("2")))) {
+    throw new Error("Pembayaran belum dapat dibatalkan di Midtrans");
+  }
+  const reconciled = await reconcile(orderId);
+  return String(reconciled);
+}
+
 export const isUuid = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

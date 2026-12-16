@@ -28,14 +28,14 @@ class _ManageData {
     this.campaign,
     this.review,
     this.disbursement,
-    this.report,
+    this.reports,
     this.updates,
   );
 
   final Campaign campaign;
   final CampaignReview? review;
   final Disbursement? disbursement;
-  final FundReport? report;
+  final List<FundReport> reports;
   final List<CampaignUpdate> updates;
 }
 
@@ -61,14 +61,14 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
     final r = await Future.wait<Object?>([
       CampaignService.fetchLatestReview(id),
       CampaignService.fetchDisbursement(id),
-      CampaignService.fetchReport(id),
+      CampaignService.fetchReports(id),
       CampaignService.fetchUpdates(id, onlyPublished: false),
     ]);
     return _ManageData(
       c,
       r[0] as CampaignReview?,
       r[1] as Disbursement?,
-      r[2] as FundReport?,
+      r[2] as List<FundReport>,
       r[3] as List<CampaignUpdate>,
     );
   }
@@ -317,13 +317,88 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
           ),
         ];
       case CampaignStatus.reported:
+        final disbursedAmount = d?.amount ?? c.collectedAmount;
+        final totalReported = data.reports.fold<int>(
+          0,
+          (s, r) => s + r.totalUsed,
+        );
+        final remaining = calculateRemainingReportable(
+          disbursedAmount: disbursedAmount,
+          reports: data.reports,
+        );
         return [
           InfoCard(
             title: 'Laporan dipublikasikan',
             children: [
+              CardText('Total dana dicairkan: ${formatRupiah(disbursedAmount)}'),
+              CardText('Total dana dilaporkan: ${formatRupiah(totalReported)}'),
               CardText(
-                'Dana digunakan: ${formatRupiah(data.report?.totalUsed ?? 0)}',
+                'Sisa dana belum dilaporkan: ${formatRupiah(remaining)}',
+                bold: true,
+                color: remaining > 0 ? AppColors.primary : AppColors.success,
               ),
+              if (data.reports.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final report in data.reports)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      border: Border.all(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              formatDate(report.createdAt),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            Text(
+                              formatRupiah(report.totalUsed),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          report.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (remaining > 0)
+                CardButton(
+                  label: 'Tambah Laporan Sisa Dana',
+                  onPressed: () => _go(AppRoutes.fundReport, c),
+                )
+              else
+                const CardText(
+                  'Seluruh dana pencairan telah dilaporkan.',
+                  color: AppColors.success,
+                  bold: true,
+                ),
+              const SizedBox(height: 4),
               const CardText(
                 'Donatur dapat membaca laporan melalui halaman kampanye.',
                 muted: true,

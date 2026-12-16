@@ -4,6 +4,7 @@ import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
+import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
@@ -17,6 +18,7 @@ class ReportDraft {
     required this.description,
     required this.totalUsed,
     required this.evidence,
+    this.alreadyReported = 0,
   });
 
   final Campaign campaign;
@@ -24,6 +26,7 @@ class ReportDraft {
   final String description;
   final int totalUsed;
   final List<PickedFile> evidence;
+  final int alreadyReported;
 }
 
 /// Figma S08.07 "Laporan Bantuan Dana": pratinjau milik penggalang + tombol Publikasikan.
@@ -64,6 +67,12 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
   @override
   Widget build(BuildContext context) {
     final d = widget.draft;
+    final remainingAfter = d.disbursedAmount <= 0
+        ? 0
+        : (d.disbursedAmount - d.alreadyReported - d.totalUsed).clamp(
+            0,
+            d.disbursedAmount,
+          );
     return ItsPage(
       title: 'Laporan Bantuan Dana',
       bottom: PrimaryButton(
@@ -77,7 +86,14 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
           title: d.campaign.title,
           children: [
             CardText('Total bantuan: ${formatRupiah(d.disbursedAmount)}'),
-            CardText('Dana digunakan: ${formatRupiah(d.totalUsed)}'),
+            if (d.alreadyReported > 0)
+              CardText('Sudah dilaporkan: ${formatRupiah(d.alreadyReported)}'),
+            CardText('Laporan ini: ${formatRupiah(d.totalUsed)}', bold: true),
+            CardText(
+              'Sisa setelah laporan ini: ${formatRupiah(remainingAfter)}',
+              color: remainingAfter > 0 ? AppColors.primary : AppColors.success,
+              bold: remainingAfter == 0,
+            ),
           ],
         ),
         InfoCard(

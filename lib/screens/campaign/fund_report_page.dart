@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
+import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/campaign/fund_report_preview_page.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
+import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
@@ -32,6 +34,8 @@ class _FundReportPageState extends State<FundReportPage> {
   );
   final List<PickedFile> _evidence = [];
   int? _disbursedAmount;
+  int _alreadyReported = 0;
+  int _remainingAmount = 0;
   Object? _loadError;
   @override
   void initState() {
@@ -41,15 +45,30 @@ class _FundReportPageState extends State<FundReportPage> {
 
   Future<void> _loadAmount() async {
     try {
-      final d = await CampaignService.fetchDisbursement(widget.campaign.id);
+      final results = await Future.wait<Object?>([
+        CampaignService.fetchDisbursement(widget.campaign.id),
+        CampaignService.fetchReports(widget.campaign.id),
+      ]);
+      final d = results[0] as Disbursement?;
+      final reports = results[1] as List<FundReport>;
       if (d == null || d.status != 'paid') {
         throw const ItsbisaException('Dana belum dicairkan');
       }
+      final alreadyReported = reports.fold<int>(
+        0,
+        (sum, r) => sum + r.totalUsed,
+      );
+      final remaining = calculateRemainingReportable(
+        disbursedAmount: d.amount,
+        reports: reports,
+      );
       if (mounted) {
         setState(() {
           _disbursedAmount = d.amount;
+          _alreadyReported = alreadyReported;
+          _remainingAmount = remaining;
           _loadError = null;
-          _total.text = formatThousands(d.amount);
+          _total.text = formatThousands(remaining);
         });
       }
     } catch (e) {
@@ -65,6 +84,7 @@ class _FundReportPageState extends State<FundReportPage> {
   }
 
   Future<void> _addEvidence() async {
+    if (_disbursedAmount != null && _remainingAmount <= 0) return;
     if (_evidence.length >= _maxEvidence) {
       showSnack(context, 'Maksimal $_maxEvidence bukti');
       return;
@@ -80,6 +100,7 @@ class _FundReportPageState extends State<FundReportPage> {
   }
 
   Future<void> _review() async {
+    if (_disbursedAmount == null || _remainingAmount <= 0) return;
     if (!_formKey.currentState!.validate()) return;
     if (_evidence.isEmpty) {
       showSnack(context, 'Lampirkan minimal satu bukti penggunaan');
@@ -91,6 +112,7 @@ class _FundReportPageState extends State<FundReportPage> {
       arguments: ReportDraft(
         campaign: widget.campaign,
         disbursedAmount: _disbursedAmount!,
+        alreadyReported: _alreadyReported,
         description: _description.text.trim(),
         totalUsed: parseRupiah(_total.text),
         evidence: List.of(_evidence),
@@ -102,13 +124,16 @@ class _FundReportPageState extends State<FundReportPage> {
   @override
   Widget build(BuildContext context) {
     final c = widget.campaign;
+    final fullyReported = _disbursedAmount != null && _remainingAmount <= 0;
     return Form(
       key: _formKey,
       child: ItsPage(
         title: 'Laporan Penggunaan Dana',
         bottom: PrimaryButton(
           label: 'Tinjau Laporan',
-          onPressed: _disbursedAmount == null ? null : _review,
+          onPressed: (_disbursedAmount == null || fullyReported)
+              ? null
+              : _review,
         ),
         children: [
           if (_loadError != null)
@@ -120,6 +145,18 @@ class _FundReportPageState extends State<FundReportPage> {
               CardText(
                 'Dana dicairkan: ${formatRupiah(_disbursedAmount ?? 0)}',
               ),
+              CardText('Sudah dilaporkan: ${formatRupiah(_alreadyReported)}'),
+              CardText(
+                'Sisa belum dilaporkan: ${formatRupiah(_remainingAmount)}',
+                bold: true,
+                color: fullyReported ? AppColors.success : AppColors.primary,
+              ),
+              if (fullyReported)
+                const CardText(
+                  'Seluruh dana pencairan sudah dilaporkan.',
+                  color: AppColors.success,
+                  bold: true,
+                ),
             ],
           ),
           InfoCard(
@@ -128,6 +165,7 @@ class _FundReportPageState extends State<FundReportPage> {
               const FieldLabel('Penggunaan dana'),
               TextFormField(
                 controller: _description,
+                enabled: !fullyReported,
                 maxLines: 4,
                 decoration: const InputDecoration(
                   hintText: 'Jelaskan penggunaan bantuan dan manfaatnya bagi penerima.',
@@ -139,11 +177,18 @@ class _FundReportPageState extends State<FundReportPage> {
               const FieldLabel('Total dana yang digunakan'),
               TextFormField(
                 controller: _total,
+                enabled: !fullyReported,
                 keyboardType: TextInputType.number,
                 inputFormatters: [ThousandsInputFormatter()],
                 decoration: const InputDecoration(prefixText: 'Rp '),
-                validator: (v) =>
-                    parseRupiah(v ?? '') <= 0 ? 'Wajib diisi' : null,
+                validator: (v) {
+                  final amount = parseRupiah(v ?? '');
+                  if (amount <= 0) return 'Wajib diisi';
+                  if (_disbursedAmount != null && amount > _remainingAmount) {
+                    return 'Melebihi sisa dana yang belum dilaporkan (${formatRupiah(_remainingAmount)})';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
               UploadTile(

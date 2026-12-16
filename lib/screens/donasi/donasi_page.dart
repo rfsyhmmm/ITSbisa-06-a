@@ -35,7 +35,23 @@ class _DonasiPageState extends State<DonasiPage>
   List<CampaignCategory> _categories = const [];
   String? _categoryId;
   String _typeFilter = 'all';
+  String _statusFilter = 'active';
   late Future<(List<Campaign>, Map<String, GoodsNeed>)> _future = _load();
+
+  List<String> get _selectedStatuses => switch (_statusFilter) {
+    'closed' => const [
+      CampaignStatus.completed,
+      CampaignStatus.disbursed,
+      CampaignStatus.reported,
+    ],
+    'all' => const [
+      CampaignStatus.active,
+      CampaignStatus.completed,
+      CampaignStatus.disbursed,
+      CampaignStatus.reported,
+    ],
+    _ => const [CampaignStatus.active],
+  };
 
   @override
   void initState() {
@@ -68,7 +84,7 @@ class _DonasiPageState extends State<DonasiPage>
       search: _query,
       categoryId: _categoryId,
       campaignType: _typeFilter,
-      statuses: const [CampaignStatus.active, CampaignStatus.reported],
+      statuses: _selectedStatuses,
       limit: 50,
     );
     final goodsIds = [
@@ -127,12 +143,25 @@ class _DonasiPageState extends State<DonasiPage>
                 : null,
           ),
         ),
-        _TypeFilterChips(
-          value: _typeFilter,
-          onChanged: (type) {
-            setState(() => _typeFilter = type);
-            _reload();
-          },
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _StatusFilterChips(
+              value: _statusFilter,
+              onChanged: (status) {
+                setState(() => _statusFilter = status);
+                _reload();
+              },
+            ),
+            const SizedBox(height: 8),
+            _TypeFilterChips(
+              value: _typeFilter,
+              onChanged: (type) {
+                setState(() => _typeFilter = type);
+                _reload();
+              },
+            ),
+          ],
         ),
         _CategoryChips(
           categories: _categories,
@@ -255,6 +284,36 @@ class _CategoryChips extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _StatusFilterChips extends StatelessWidget {
+  const _StatusFilterChips({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _options = [
+    ('active', 'Aktif'),
+    ('closed', 'Selesai & Laporan'),
+    ('all', 'Semua'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (key, label) in _options)
+            _ExploreChoiceChip(
+              label: label,
+              selected: value == key,
+              onTap: () => onChanged(key),
+            ),
+        ],
+      ),
     );
   }
 }
