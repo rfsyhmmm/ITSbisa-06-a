@@ -113,11 +113,16 @@ class Campaign {
 
   bool get isActive => status == CampaignStatus.active;
 
-  /// Kampanye menerima donasi hanya saat aktif dan tenggat belum lewat.
+  bool get isExpired => deadline != null && !deadline!.isAfter(DateTime.now());
+
+  bool get isTargetReached =>
+      isMoney && targetAmount > 0 && collectedAmount >= targetAmount;
+
+  bool get isDelisted => !isActive || isExpired || isTargetReached;
+
+  /// Kampanye menerima donasi hanya saat aktif, tenggat belum lewat, dan target belum tercapai.
   bool get acceptsDonation =>
-      isMoney &&
-      isActive &&
-      (deadline == null || deadline!.isAfter(DateTime.now()));
+      isMoney && isActive && !isExpired && !isTargetReached;
 
   String get statusLabel => CampaignStatus.label(status);
 }

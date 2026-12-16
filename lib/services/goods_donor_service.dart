@@ -25,7 +25,7 @@ class GoodsDonorService {
     return id;
   }
 
-  /// Daftar kebutuhan barang suatu kampanye beserta progres yang terbaca.
+  /// Daftar kebutuhan barang suatu kampanye beserta progres diterima & kuota disetujui.
   static Future<List<GoodsNeed>> fetchNeeds(String campaignId) async {
     final rows = await _db
         .from('campaign_goods_needs')
@@ -35,8 +35,43 @@ class GoodsDonorService {
     final needs = rows.map(GoodsNeed.fromMap).toList();
     if (needs.isEmpty) return needs;
 
-    final totals = await _fetchReceivedTotals([campaignId]);
-    return [for (final n in needs) n.withReceived(totals[n.id] ?? 0)];
+    final receivedTotals = <String, int>{};
+    final acceptedTotals = <String, int>{};
+    var loadedFromRpc = false;
+
+    try {
+      final quotaRows = await _db.rpc(
+        'get_goods_need_quotas',
+        params: {'p_campaign_id': campaignId},
+      );
+      if (quotaRows is List && quotaRows.isNotEmpty) {
+        for (final row in quotaRows) {
+          if (row is! Map) continue;
+          final needId = row['need_id'] as String?;
+          if (needId == null) continue;
+          receivedTotals[needId] =
+              (row['received_quantity'] as num?)?.toInt() ?? 0;
+          acceptedTotals[needId] =
+              (row['accepted_quantity'] as num?)?.toInt() ?? 0;
+        }
+        loadedFromRpc = true;
+      }
+    } catch (_) {
+      // Fallback di bawah jika RPC migrasi 008 belum tersedia di database.
+    }
+
+    if (!loadedFromRpc) {
+      final totals = await _fetchReceivedTotals([campaignId]);
+      receivedTotals.addAll(totals);
+    }
+
+    return [
+      for (final n in needs)
+        n.withQuotas(
+          received: receivedTotals[n.id] ?? 0,
+          accepted: acceptedTotals[n.id] ?? 0,
+        ),
+    ];
   }
 
   static Future<Map<String, int>> _fetchReceivedTotals(
@@ -81,9 +116,14 @@ class GoodsDonorService {
     if (quantity <= 0) {
       throw const ItsbisaException('Jumlah harus lebih dari 0.');
     }
-    if (quantity > need.remaining) {
+    if (need.remainingForApproval == 0) {
+      throw const ItsbisaException(
+        'Kebutuhan barang ini sudah terpenuhi atau sedang dalam proses serah terima.',
+      );
+    }
+    if (quantity > need.remainingForApproval) {
       throw ItsbisaException(
-        'Jumlah melebihi sisa kebutuhan (${need.remaining} ${need.unit}).',
+        'Jumlah melebihi sisa kuota kebutuhan (${need.remainingForApproval} ${need.unit}).',
       );
     }
     if (photos.isEmpty) {

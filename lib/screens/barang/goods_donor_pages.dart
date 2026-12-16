@@ -10,8 +10,10 @@ import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
 
 // Milik Thoriq (donasi barang sisi donatur, F15/F08).
@@ -97,8 +99,20 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
     }
   }
 
+  bool get _isCampaignOpen =>
+      widget.campaign.isActive &&
+      (widget.campaign.deadline == null ||
+          widget.campaign.deadline!.isAfter(DateTime.now()));
+
   Future<void> _submit(List<GoodsNeed> openNeeds) async {
     if (_submitting) return;
+    if (!_isCampaignOpen) {
+      setState(
+        () => _error =
+            'Kampanye ini sudah berakhir atau melewati tenggat sehingga tidak lagi menerima tawaran barang.',
+      );
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     final selectedId = _needId ?? openNeeds.firstOrNull?.id;
@@ -173,7 +187,8 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
           );
         }
 
-        final open = needs.where((n) => n.remaining > 0).toList();
+        final isOpen = _isCampaignOpen;
+        final open = needs.where((n) => n.remainingForApproval > 0).toList();
         final activeNeedId = open.any((n) => n.id == _needId)
             ? _needId
             : open.firstOrNull?.id;
@@ -186,7 +201,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
             bottom: PrimaryButton(
               label: 'Kirim Tawaran',
               isLoading: _submitting,
-              onPressed: open.isEmpty ? null : () => _submit(open),
+              onPressed: (!isOpen || open.isEmpty) ? null : () => _submit(open),
             ),
             children: [
               InfoCard(
@@ -203,9 +218,14 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                 title: 'Rincian tawaran',
                 titleSize: 16,
                 children: [
-                  if (open.isEmpty)
+                  if (!isOpen)
                     const CardText(
-                      'Semua kebutuhan barang telah terpenuhi. Terima kasih!',
+                      'Kampanye ini sudah berakhir atau melewati tenggat sehingga tidak lagi menerima tawaran barang.',
+                      color: AppColors.danger,
+                    )
+                  else if (open.isEmpty)
+                    const CardText(
+                      'Semua kebutuhan barang telah terpenuhi atau sedang dalam proses serah terima. Terima kasih!',
                       muted: true,
                     )
                   else ...[
@@ -218,7 +238,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                           DropdownMenuItem(
                             value: n.id,
                             child: Text(
-                              '${n.itemName} · Tersisa ${n.remaining} ${n.unit}',
+                              '${n.itemName} · Tersisa ${n.remainingForApproval} ${n.unit}',
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -227,6 +247,15 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                       validator: (v) =>
                           v == null ? 'Pilih kebutuhan barang' : null,
                     ),
+                    if (selected != null && selected.acceptedQuantity > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: CardText(
+                          '${selected.acceptedQuantity} ${selected.unit} sedang diproses · '
+                          'sisa kuota ${selected.remainingForApproval} ${selected.unit}',
+                          muted: true,
+                        ),
+                      ),
                     const FieldLabel('Jumlah'),
                     TextFormField(
                       controller: _qty,
@@ -235,7 +264,7 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                       decoration: InputDecoration(
                         hintText: selected == null
                             ? '0'
-                            : 'Maks. ${selected.remaining}',
+                            : 'Maks. ${selected.remainingForApproval}',
                         suffixText: selected?.unit,
                       ),
                       validator: (v) {
@@ -243,8 +272,9 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                         if (qty == null || qty <= 0) {
                           return 'Isi jumlah lebih dari 0';
                         }
-                        if (selected != null && qty > selected.remaining) {
-                          return 'Melebihi sisa kebutuhan (${selected.remaining} ${selected.unit})';
+                        if (selected != null &&
+                            qty > selected.remainingForApproval) {
+                          return 'Melebihi sisa kuota (${selected.remainingForApproval} ${selected.unit})';
                         }
                         return null;
                       },
@@ -294,8 +324,12 @@ class _GoodsOfferPageState extends State<GoodsOfferPage> {
                           scrollDirection: Axis.horizontal,
                           itemCount: _photos.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (_, i) => ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
+                          itemBuilder: (context, i) => TappableImagePreview(
+                            onTap: () => ImagePreviewDialog.showMemory(
+                              context,
+                              _photos[i].bytes,
+                              title: 'Foto barang ${i + 1}',
+                            ),
                             child: Image.memory(
                               _photos[i].bytes,
                               width: 88,
@@ -360,7 +394,23 @@ class GoodsOfferDetailPage extends StatefulWidget {
   State<GoodsOfferDetailPage> createState() => _GoodsOfferDetailPageState();
 }
 
-class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
+class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage>
+    with RefreshVisiblePage<GoodsOfferDetailPage> {
+  @override
+  List<String> get refreshTables => const [
+    'goods_donations',
+    'goods_handovers',
+    'campaigns',
+  ];
+
+  @override
+  Map<String, String> get refreshRowFilters => {
+    'goods_donations': widget.offerId,
+  };
+
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<_OfferDetailBundle?> _future = _load();
 
   Future<_OfferDetailBundle?> _load() async {
@@ -473,8 +523,12 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
                       scrollDirection: Axis.horizontal,
                       itemCount: bundle.photoUrls.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) => ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
+                      itemBuilder: (context, i) => TappableImagePreview(
+                        onTap: () => ImagePreviewDialog.showNetwork(
+                          context,
+                          bundle.photoUrls[i],
+                          title: 'Foto barang ${i + 1}',
+                        ),
                         child: Image.network(
                           bundle.photoUrls[i],
                           width: 92,
@@ -522,8 +576,12 @@ class _GoodsOfferDetailPageState extends State<GoodsOfferDetailPage> {
                     ),
                   if ((bundle.receiptPhotoUrl ?? '').isNotEmpty) ...[
                     const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
+                    TappableImagePreview(
+                      onTap: () => ImagePreviewDialog.showNetwork(
+                        context,
+                        bundle.receiptPhotoUrl!,
+                        title: 'Bukti serah terima barang',
+                      ),
                       child: Image.network(
                         bundle.receiptPhotoUrl!,
                         height: 140,

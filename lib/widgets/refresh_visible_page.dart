@@ -10,20 +10,27 @@ mixin RefreshVisiblePage<T extends StatefulWidget> on State<T>
     implements RouteAware {
   late final AppLifecycleListener _lifecycle;
   Timer? _debounce;
+  Timer? _pollTimer;
+  Timer? _reconnectTimer;
   RealtimeChannel? _channel;
   ModalRoute<dynamic>? _route;
   bool _visible = true;
+  bool _wasActive = true;
   bool _again = false;
   bool _refreshing = false;
+  int _channelGeneration = 0;
+  int _reconnectAttempts = 0;
 
   bool get activeForRefresh => true;
   List<String> get refreshTables => const ['campaigns'];
   Map<String, String> get refreshRowFilters => const {};
+  Duration? get fallbackPollInterval => null;
   Future<void> refreshVisibleData();
 
   @override
   void initState() {
     super.initState();
+    _wasActive = activeForRefresh;
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _connect();
@@ -48,22 +55,44 @@ mixin RefreshVisiblePage<T extends StatefulWidget> on State<T>
   @override
   void didUpdateWidget(covariant T oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (activeForRefresh) {
+    final active = activeForRefresh;
+    final becameActive = active && !_wasActive;
+    _wasActive = active;
+    if (active) {
+      final wasDisconnected = _channel == null;
       _connect();
+      if (becameActive && wasDisconnected) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            unawaited(_refreshIfVisible());
+          }
+        });
+      }
     } else {
       _disconnect();
     }
   }
 
   void _connect() {
-    if (!mounted || !_visible || !activeForRefresh || _channel != null) return;
+    if (!mounted || !_visible || !activeForRefresh) return;
+    final interval = fallbackPollInterval;
+    if (interval != null && interval > Duration.zero && _pollTimer == null) {
+      _pollTimer = Timer.periodic(interval, (_) {
+        unawaited(_refreshIfVisible());
+      });
+    }
+    if (_channel != null) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     SupabaseClient client;
     try {
       client = Supabase.instance.client;
     } catch (_) {
       return;
     }
-    final channel = client.channel('page-${identityHashCode(this)}');
+    final channel = client.channel(
+      'page-${identityHashCode(this)}-${++_channelGeneration}',
+    );
     _channel = channel;
     for (final table in refreshTables) {
       channel.onPostgresChanges(
@@ -87,18 +116,61 @@ mixin RefreshVisiblePage<T extends StatefulWidget> on State<T>
       );
     }
     channel.subscribe((status, error) {
-      if (status == RealtimeSubscribeStatus.subscribed && _channel == channel) {
-        _refreshIfVisible();
+      if (_channel != channel) return;
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        _reconnectAttempts = 0;
+        _reconnectTimer?.cancel();
+        _reconnectTimer = null;
+        unawaited(_refreshIfVisible());
+      } else if (status == RealtimeSubscribeStatus.timedOut ||
+          status == RealtimeSubscribeStatus.channelError) {
+        _scheduleReconnect(channel);
+      }
+    });
+  }
+
+  void _scheduleReconnect(RealtimeChannel failedChannel) {
+    if (_channel != failedChannel ||
+        !mounted ||
+        !_visible ||
+        !activeForRefresh) {
+      return;
+    }
+    _channel = null;
+    try {
+      unawaited(Supabase.instance.client.removeChannel(failedChannel));
+    } catch (_) {
+      // Ignore teardown errors when Supabase client is unavailable.
+    }
+    final shift = _reconnectAttempts > 4 ? 4 : _reconnectAttempts;
+    final rawBackoff = 3 << shift;
+    final backoffSeconds = rawBackoff > 30 ? 30 : rawBackoff;
+    _reconnectAttempts++;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(Duration(seconds: backoffSeconds), () {
+      _reconnectTimer = null;
+      if (mounted && _visible && activeForRefresh) {
+        _connect();
       }
     });
   }
 
   void _disconnect() {
     _debounce?.cancel();
+    _debounce = null;
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    _reconnectAttempts = 0;
     final channel = _channel;
     _channel = null;
     if (channel != null) {
-      unawaited(Supabase.instance.client.removeChannel(channel));
+      try {
+        unawaited(Supabase.instance.client.removeChannel(channel));
+      } catch (_) {
+        // Ignore teardown errors when Supabase client is unavailable.
+      }
     }
   }
 

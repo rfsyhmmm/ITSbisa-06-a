@@ -40,6 +40,8 @@ dependencies:
   uuid: ^4.5.3
   url_launcher: ^6.3.1 # membuka halaman pembayaran Midtrans Snap
   file_picker: ^13.4.1 # memilih foto sampul, dokumen, dan bukti
+  file_picker_web: ^4.2.2 # opsi web agar dialog pilih berkas di Chrome tidak batal prematur
+  web: ^1.1.2 # membuka PDF privat dari memori Blob di browser tanpa signed URL publik
 
 dev_dependencies:
   flutter_test:

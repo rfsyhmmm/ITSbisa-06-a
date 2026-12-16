@@ -36,8 +36,25 @@ class _DonationDetailPageState extends State<DonationDetailPage>
   Future<void> refreshVisibleData() => _readDonation();
 
   bool _recovering = false;
+  bool _cancelling = false;
+  late String _displayName = DonationService.currentUserDisplayNameSync();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisplayName();
+  }
+
+  Future<void> _loadDisplayName() async {
+    final name = await DonationService.fetchMyDisplayName();
+    if (!mounted) return;
+    if (name != _displayName) {
+      setState(() => _displayName = name);
+    }
+  }
+
   Future<void> _recoverCheckout(Donation d) async {
-    if (_recovering) return;
+    if (_recovering || _cancelling) return;
     setState(() => _recovering = true);
     try {
       await DonationService.createDonation(
@@ -52,6 +69,54 @@ class _DonationDetailPageState extends State<DonationDetailPage>
       if (mounted) showSnack(context, friendlyError(e));
     } finally {
       if (mounted) setState(() => _recovering = false);
+    }
+  }
+
+  Future<void> _cancelPayment(Donation d) async {
+    if (_cancelling || _recovering || !d.isPending) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan pembayaran?'),
+        content: const Text(
+          'Transaksi yang dibatalkan tidak dapat dilanjutkan lagi. '
+          'Jika Anda sudah terlanjur membayar di Midtrans, sistem akan memeriksa status terbaru terlebih dahulu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Kembali'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (_cancelling || _recovering) return;
+
+    setState(() => _cancelling = true);
+    try {
+      final res = await DonationService.cancelDonation(
+        donationId: d.id,
+        reason: 'donor_cancelled',
+      );
+      if (!mounted) return;
+      final message = switch (res.result) {
+        'settlement' => 'Pembayaran ternyata sudah berhasil dikonfirmasi.',
+        'manual_review' =>
+          'Pembayaran sedang ditinjau sistem. Periksa kembali statusnya nanti.',
+        _ => 'Pembayaran dibatalkan.',
+      };
+      showSnack(context, message);
+      await _readDonation();
+    } catch (e) {
+      if (mounted) showSnack(context, friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
     }
   }
 
@@ -72,8 +137,11 @@ class _DonationDetailPageState extends State<DonationDetailPage>
 
   Future<void> _readDonation() async {
     if (!mounted) return;
-    setState(() => _future = DonationService.fetchDonation(widget.donationId));
-    await _future;
+    final future = DonationService.fetchDonation(widget.donationId);
+    setState(() => _future = future);
+    final nameFuture = _loadDisplayName();
+    await future;
+    await nameFuture;
   }
 
   Future<void> _resume(Donation d) async {
@@ -120,14 +188,14 @@ class _DonationDetailPageState extends State<DonationDetailPage>
             ],
           );
         }
-        final name = d.isAnonymous ? 'Anonim' : 'Nama akun Anda';
+        final name = d.isAnonymous ? 'Anonim' : _displayName;
         return ItsPage(
           title: 'Detail Donasi Dana',
           onRefresh: _refresh,
           bottom: d.canResumePayment
               ? PrimaryButton(
                   label: 'Lanjutkan Bayar',
-                  onPressed: () => _resume(d),
+                  onPressed: _cancelling ? null : () => _resume(d),
                 )
               : null,
           children: [
@@ -137,15 +205,26 @@ class _DonationDetailPageState extends State<DonationDetailPage>
                 children: [
                   CardButton(
                     label: 'Cek Status Pembayaran',
-                    onPressed: _refresh,
+                    onPressed: _cancelling ? null : _refresh,
                   ),
                   if ((d.redirectUrl ?? '').isEmpty && d.requestId != null)
                     CardButton(
                       label: _recovering
                           ? 'Memeriksa checkout…'
                           : 'Pulihkan Checkout',
-                      onPressed: _recovering ? null : () => _recoverCheckout(d),
+                      onPressed: (_recovering || _cancelling)
+                          ? null
+                          : () => _recoverCheckout(d),
                     ),
+                  CardButton(
+                    label: _cancelling
+                        ? 'Membatalkan…'
+                        : 'Batalkan Pembayaran',
+                    color: AppColors.danger,
+                    onPressed: (_cancelling || _recovering)
+                        ? null
+                        : () => _cancelPayment(d),
+                  ),
                 ],
               ),
             InfoCard(
@@ -188,6 +267,10 @@ class _DonationDetailPageState extends State<DonationDetailPage>
             InfoCard(
               title: 'Kampanye terkait',
               children: [
+                const CardText(
+                  'Pantau perkembangan kampanye dan laporan alokasi dana di halaman kampanye.',
+                  muted: true,
+                ),
                 CardButton(
                   label: 'Lihat Kampanye',
                   onPressed: () => _openCampaign(d),

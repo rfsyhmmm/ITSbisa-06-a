@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/donasi/donasi_page.dart';
 import 'package:itsbisa/screens/home/home_page.dart';
 import 'package:itsbisa/screens/profil/profil_page.dart';
 import 'package:itsbisa/screens/riwayat/riwayat_page.dart';
+import 'package:itsbisa/widgets/campaign_shortcut_fab.dart';
 
 /// Halaman utama setelah login, berisi menu bawah (bottom navigation):
 /// Home, Donasi, Riwayat, Profil (sesuai Figma).
@@ -18,12 +20,38 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   String _donasiQuery = '';
 
-  void _openTab(int index) => setState(() => _index = index);
+  /// Menu shortcut "Ajukan Kampanye" (F05) di Home sedang terbuka.
+  bool _shortcutOpen = false;
+
+  // Pindah tab selalu menutup menu shortcut.
+  void _openTab(int index) => setState(() {
+    _index = index;
+    _shortcutOpen = false;
+  });
 
   void _searchFromHome(String query) => setState(() {
     _donasiQuery = query;
     _index = 1;
+    _shortcutOpen = false;
   });
+
+  void _setShortcutOpen(bool open) {
+    if (!mounted || _shortcutOpen == open) return;
+    setState(() => _shortcutOpen = open);
+  }
+
+  /// Tutup menu dulu, lalu buka form Informasi Kampanye yang sudah ada.
+  /// Bantuan Barang memakai `arguments: 'goods'` (lihat SubmitCampaignPage);
+  /// Bantuan Dana tanpa argumen. MainShell tetap di bawah rute form, jadi
+  /// posisi scroll Home terjaga dan menu sudah tertutup saat kembali.
+  void _openSubmitCampaign({required bool goods}) {
+    _setShortcutOpen(false);
+    Navigator.pushNamed(
+      context,
+      AppRoutes.submitCampaign,
+      arguments: goods ? 'goods' : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +68,23 @@ class _MainShellState extends State<MainShell> {
 
     final scaffold = Scaffold(
       // IndexedStack menjaga posisi scroll tiap tab saat berpindah.
-      body: IndexedStack(index: _index, children: pages),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          IndexedStack(index: _index, children: pages),
+          // Shortcut Ajukan Kampanye hanya di tab Home, di atas navbar.
+          if (_index == 0)
+            Positioned.fill(
+              child: CampaignShortcutFab(
+                open: _shortcutOpen,
+                onToggle: () => _setShortcutOpen(!_shortcutOpen),
+                onClose: () => _setShortcutOpen(false),
+                onSelectMoney: () => _openSubmitCampaign(goods: false),
+                onSelectGoods: () => _openSubmitCampaign(goods: true),
+              ),
+            ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         indicatorColor: Colors.transparent,
@@ -72,7 +116,7 @@ class _MainShellState extends State<MainShell> {
     );
 
     return PopScope(
-      canPop: _index == 0,
+      canPop: _index == 0 && !_shortcutOpen,
       onPopInvokedWithResult: _onBack,
       child: scaffold,
     );
@@ -80,7 +124,13 @@ class _MainShellState extends State<MainShell> {
 
   /// Tombol back Android: dari tab Donasi, Riwayat, atau Profil kembali ke
   /// Home dulu. Baru keluar aplikasi kalau back ditekan saat di Home.
+  /// Kalau menu shortcut Home terbuka, back menutup menu terlebih dahulu.
   void _onBack(bool didPop, Object? result) {
-    if (!didPop) _openTab(0);
+    if (didPop) return;
+    if (_shortcutOpen) {
+      _setShortcutOpen(false);
+    } else {
+      _openTab(0);
+    }
   }
 }

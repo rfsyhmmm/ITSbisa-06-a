@@ -50,11 +50,14 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   Map<String, String> get refreshRowFilters => {
     'donations': widget.args.donationId,
   };
+  @override
+  Duration? get fallbackPollInterval => const Duration(seconds: 5);
 
   @override
   Future<void> refreshVisibleData() => _check();
   String _status = 'pending';
   bool _checking = false;
+  bool _cancelling = false;
   bool _manualCheckQueued = false;
   bool _opened = false;
 
@@ -68,6 +71,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   }
 
   Future<void> _open() async {
+    if (_cancelling) return;
     try {
       await DonationService.openPayment(widget.args.redirectUrl);
       if (mounted) setState(() => _opened = true);
@@ -77,12 +81,16 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
   }
 
   Future<void> _check({bool manual = false}) async {
-    if (!mounted || _status != 'pending') return;
+    if (!mounted || _status != 'pending' || _cancelling) return;
     if (_checking) {
       if (manual) _manualCheckQueued = true;
       return;
     }
-    _checking = true;
+    if (manual) {
+      setState(() => _checking = true);
+    } else {
+      _checking = true;
+    }
     try {
       final id = widget.args.donationId;
       var status = await DonationService.fetchStatus(id);
@@ -96,7 +104,9 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
         status = await DonationService.fetchStatus(id);
       }
       if (!mounted) return;
-      setState(() => _status = status);
+      if (status != _status) {
+        setState(() => _status = status);
+      }
       if (status == 'paid') {
         Navigator.pushReplacementNamed(
           context,
@@ -113,11 +123,75 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
     } catch (e) {
       if (manual && mounted) showSnack(context, friendlyError(e));
     } finally {
-      _checking = false;
-      if (_manualCheckQueued && mounted) {
+      if (manual && mounted) {
+        setState(() => _checking = false);
+      } else {
+        _checking = false;
+      }
+      if (_manualCheckQueued && mounted && !_cancelling) {
         _manualCheckQueued = false;
         await _check(manual: true);
       }
+    }
+  }
+
+  Future<void> _cancelPayment() async {
+    if (_cancelling || _checking || _status != 'pending') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan pembayaran?'),
+        content: const Text(
+          'Transaksi yang dibatalkan tidak dapat dilanjutkan lagi. '
+          'Jika Anda sudah terlanjur membayar di Midtrans, sistem akan memeriksa status terbaru terlebih dahulu.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Kembali'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (_cancelling || _checking || _status != 'pending') return;
+
+    setState(() => _cancelling = true);
+    try {
+      final res = await DonationService.cancelDonation(
+        donationId: widget.args.donationId,
+        reason: 'donor_cancelled',
+      );
+      final status = await DonationService.fetchStatus(widget.args.donationId);
+      if (!mounted) return;
+      setState(() => _status = status);
+      if (status == 'paid') {
+        Navigator.pushReplacementNamed(
+          context,
+          AppRoutes.donationSuccess,
+          arguments: widget.args,
+        );
+      } else {
+        final message = switch (res.result) {
+          'settlement' => 'Pembayaran ternyata sudah berhasil dikonfirmasi.',
+          'manual_review' =>
+            'Pembayaran sedang ditinjau sistem. Periksa kembali statusnya di Riwayat.',
+          _ =>
+            status != 'pending'
+                ? 'Pembayaran dibatalkan.'
+                : 'Status pembayaran sedang diperbarui. Periksa kembali di Riwayat.',
+        };
+        showSnack(context, message);
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
     }
   }
 
@@ -154,7 +228,7 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
       title: 'Pembayaran Donasi',
       bottom: PrimaryButton(
         label: _opened ? 'Buka Lagi Pembayaran' : 'Buka Pembayaran',
-        onPressed: _open,
+        onPressed: _cancelling ? null : _open,
       ),
       children: [
         InfoCard(
@@ -182,13 +256,21 @@ class _PaymentStatusPageState extends State<PaymentStatusPage>
           title: 'Setelah membayar',
           children: [
             const CardText(
-              'Status diperbarui setelah pembayaran dikonfirmasi sistem. '
-              'Anda dapat memantaunya melalui Riwayat.',
+              'Setelah menyelesaikan pembayaran di Midtrans, kembali ke halaman ini. '
+              'Status diperiksa otomatis setiap beberapa detik atau tekan tombol di bawah.',
             ),
             if (_opened)
               CardButton(
                 label: 'Cek Status Pembayaran',
-                onPressed: () => _check(manual: true),
+                onPressed: (_cancelling || _checking)
+                    ? null
+                    : () => _check(manual: true),
+              ),
+            if (_status == 'pending')
+              CardButton(
+                label: _cancelling ? 'Membatalkan…' : 'Batalkan Pembayaran',
+                color: AppColors.danger,
+                onPressed: (_cancelling || _checking) ? null : _cancelPayment,
               ),
           ],
         ),

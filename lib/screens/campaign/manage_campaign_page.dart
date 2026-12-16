@@ -1,15 +1,17 @@
-import 'package:itsbisa/widgets/refresh_visible_page.dart';
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/services/campaign_service.dart';
-import 'package:itsbisa/theme/app_colors.dart';
+import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
+import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
+import 'package:itsbisa/widgets/private_file_viewer.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 /// Figma S03.09 "Kelola Kampanye" + S07.04 "Kampanye Selesai" (owner hub).
 /// Menunjukkan posisi kampanye di Proses A dan langkah berikutnya.
@@ -28,15 +30,17 @@ class _ManageData {
     this.campaign,
     this.review,
     this.disbursement,
-    this.report,
+    this.reports,
     this.updates,
+    this.submissionDetails,
   );
 
   final Campaign campaign;
   final CampaignReview? review;
   final Disbursement? disbursement;
-  final FundReport? report;
+  final List<FundReport> reports;
   final List<CampaignUpdate> updates;
+  final CampaignSubmissionDetails? submissionDetails;
 }
 
 class _ManageCampaignPageState extends State<ManageCampaignPage>
@@ -44,6 +48,8 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
   @override
   List<String> get refreshTables => const [
     'campaigns',
+    'campaign_beneficiaries',
+    'campaign_documents',
     'campaign_reviews',
     'disbursements',
     'fund_usage_reports',
@@ -55,21 +61,35 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
 
   late Future<_ManageData> _future = _load();
 
+  Future<CampaignSubmissionDetails?> _loadSubmissionDetails(
+    String id,
+    String status,
+  ) async {
+    if (status != CampaignStatus.pendingReview) return null;
+    try {
+      return await CampaignService.fetchSubmissionDetails(id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<_ManageData> _load() async {
     final id = widget.campaign.id;
     final c = await CampaignService.fetchCampaign(id) ?? widget.campaign;
     final r = await Future.wait<Object?>([
       CampaignService.fetchLatestReview(id),
       CampaignService.fetchDisbursement(id),
-      CampaignService.fetchReport(id),
+      CampaignService.fetchReports(id),
       CampaignService.fetchUpdates(id, onlyPublished: false),
+      _loadSubmissionDetails(id, c.status),
     ]);
     return _ManageData(
       c,
       r[0] as CampaignReview?,
       r[1] as Disbursement?,
-      r[2] as FundReport?,
+      r[2] as List<FundReport>,
       r[3] as List<CampaignUpdate>,
+      r[4] as CampaignSubmissionDetails?,
     );
   }
 
@@ -228,14 +248,67 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
       ? 'Target tercapai'
       : 'Tenggat berakhir';
 
+  Future<void> _openDocument(CampaignDocumentItem doc) =>
+      PrivateFileViewer.show(
+        context,
+        bucket: Buckets.documents,
+        filePath: doc.filePath,
+        fileName: doc.fileName,
+        title: doc.label,
+      );
+
+  Widget _submissionDetailsCard(CampaignSubmissionDetails details) {
+    final b = details.beneficiary;
+    return InfoCard(
+      title: 'Rincian pengajuan',
+      children: [
+        if (b != null) ...[
+          CardText(
+            'Penerima: ${b.recipientName} (${b.isSelf ? 'diri sendiri' : b.recipientType})',
+          ),
+          if ((b.identityNumber ?? '').trim().isNotEmpty)
+            CardText('Identitas: ${b.identityNumber}'),
+          if ((b.contactPhone ?? '').trim().isNotEmpty)
+            CardText('Kontak: ${b.contactPhone}'),
+        ],
+        if (details.documents.isNotEmpty) ...[
+          if (b != null) const SizedBox(height: 8),
+          const CardText('Dokumen yang diunggah', bold: true),
+          for (final doc in details.documents)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                doc.isPdf
+                    ? Icons.picture_as_pdf_outlined
+                    : Icons.image_outlined,
+                color: AppColors.primary,
+              ),
+              title: Text(doc.label),
+              subtitle: Text(
+                doc.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: TextButton(
+                onPressed: () => _openDocument(doc),
+                child: const Text('Lihat'),
+              ),
+              onTap: () => _openDocument(doc),
+            ),
+        ],
+      ],
+    );
+  }
+
   /// Kartu langkah berikutnya sesuai status (Proses A).
   List<Widget> _stepCards(_ManageData data) {
     final c = data.campaign;
     final d = data.disbursement;
     switch (c.status) {
       case CampaignStatus.pendingReview:
-        return const [
-          InfoCard(
+        final details = data.submissionDetails;
+        return [
+          const InfoCard(
             title: 'Menunggu verifikasi admin',
             titleColor: AppColors.navy,
             children: [
@@ -245,6 +318,8 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
               ),
             ],
           ),
+          if (details != null && !details.isEmpty)
+            _submissionDetailsCard(details),
         ];
       case CampaignStatus.rejected:
         return [
@@ -317,13 +392,88 @@ class _ManageCampaignPageState extends State<ManageCampaignPage>
           ),
         ];
       case CampaignStatus.reported:
+        final disbursedAmount = d?.amount ?? c.collectedAmount;
+        final totalReported = data.reports.fold<int>(
+          0,
+          (s, r) => s + r.totalUsed,
+        );
+        final remaining = calculateRemainingReportable(
+          disbursedAmount: disbursedAmount,
+          reports: data.reports,
+        );
         return [
           InfoCard(
             title: 'Laporan dipublikasikan',
             children: [
+              CardText('Total dana dicairkan: ${formatRupiah(disbursedAmount)}'),
+              CardText('Total dana dilaporkan: ${formatRupiah(totalReported)}'),
               CardText(
-                'Dana digunakan: ${formatRupiah(data.report?.totalUsed ?? 0)}',
+                'Sisa dana belum dilaporkan: ${formatRupiah(remaining)}',
+                bold: true,
+                color: remaining > 0 ? AppColors.primary : AppColors.success,
               ),
+              if (data.reports.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final report in data.reports)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.background,
+                      border: Border.all(color: AppColors.border),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              formatDate(report.createdAt),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            Text(
+                              formatRupiah(report.totalUsed),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.navy,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          report.description,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.4,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              if (remaining > 0)
+                CardButton(
+                  label: 'Tambah Laporan Sisa Dana',
+                  onPressed: () => _go(AppRoutes.fundReport, c),
+                )
+              else
+                const CardText(
+                  'Seluruh dana pencairan telah dilaporkan.',
+                  color: AppColors.success,
+                  bold: true,
+                ),
+              const SizedBox(height: 4),
               const CardText(
                 'Donatur dapat membaca laporan melalui halaman kampanye.',
                 muted: true,

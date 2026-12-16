@@ -1,4 +1,4 @@
-import { corsHeaders, json, midtransServerKey, snapBaseUrl } from "../_shared/env.ts";
+import { corsHeaders, json, midtransFinishUrl, midtransServerKey, snapBaseUrl } from "../_shared/env.ts";
 import { adminClient, authenticate, isUuid, reconcile } from "../_shared/payments.ts";
 
 Deno.serve(async (req) => {
@@ -12,7 +12,8 @@ Deno.serve(async (req) => {
     if (!isUuid(body.campaign_id) || !isUuid(body.request_id) ||
       !Number.isInteger(body.amount) || body.amount < 5000 || body.amount > 100000000 ||
       typeof body.is_anonymous !== "boolean" ||
-      (body.message != null && (typeof body.message !== "string" || body.message.length > 255))) {
+      (body.message != null && (typeof body.message !== "string" || body.message.length > 255)) ||
+      (body.finish_url != null && (typeof body.finish_url !== "string" || body.finish_url.length > 500))) {
       return json({ error: "Data donasi tidak valid (Rp5.000–Rp100.000.000)" }, 400);
     }
     const key = midtransServerKey();
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
       return json({ ...checkout, error: "Checkout sedang diperiksa. Periksa Riwayat; jangan membuat donasi pengganti." }, 409);
     }
     // One attempt per order: ambiguous timeouts never create replacement orders.
+    const finishUrl = midtransFinishUrl(body.finish_url);
     const response = await fetch(`${snapBaseUrl()}/snap/v1/transactions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Basic ${btoa(`${key}:`)}` },
@@ -44,6 +46,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         transaction_details: { order_id: donation.order_id, gross_amount: Number(donation.gross_amount) },
         customer_details: { email: auth.user.email }, expiry: { unit: "hours", duration: 24 },
+        callbacks: { finish: finishUrl, error: finishUrl, unfinish: finishUrl },
       }),
     });
     const snap = await response.json();

@@ -22,7 +22,13 @@ class AdminPage extends StatefulWidget {
 class _AdminPageState extends State<AdminPage>
     with RefreshVisiblePage<AdminPage> {
   @override
-  List<String> get refreshTables => const ['campaigns', 'disbursements'];
+  List<String> get refreshTables => const [
+    'campaigns',
+    'disbursements',
+    'campaign_reviews',
+  ];
+  @override
+  Duration? get fallbackPollInterval => const Duration(seconds: 15);
   @override
   Future<void> refreshVisibleData() => _refresh();
 
@@ -107,6 +113,14 @@ class AdminCampaignQueuePage extends StatefulWidget {
 
 class _AdminCampaignQueuePageState extends State<AdminCampaignQueuePage>
     with RefreshVisiblePage<AdminCampaignQueuePage> {
+  @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_goods_needs',
+    'campaign_reviews',
+  ];
+  @override
+  Duration? get fallbackPollInterval => const Duration(seconds: 15);
   @override
   Future<void> refreshVisibleData() => _refresh();
 
@@ -219,7 +233,9 @@ class AdminDisbursementQueuePage extends StatefulWidget {
 class _AdminDisbursementQueuePageState extends State<AdminDisbursementQueuePage>
     with RefreshVisiblePage<AdminDisbursementQueuePage> {
   @override
-  List<String> get refreshTables => const ['disbursements'];
+  List<String> get refreshTables => const ['disbursements', 'campaigns'];
+  @override
+  Duration? get fallbackPollInterval => const Duration(seconds: 15);
   @override
   Future<void> refreshVisibleData() => _refresh();
 

@@ -69,16 +69,74 @@ class CampaignUpdate {
 /// Laporan penggunaan dana (tabel `fund_usage_reports` + `report_evidence`).
 class FundReport {
   const FundReport({
+    this.id,
     required this.description,
     required this.totalUsed,
     required this.evidenceUrls,
     this.createdAt,
   });
 
+  final String? id;
   final String description;
   final int totalUsed;
   final List<String> evidenceUrls;
   final DateTime? createdAt;
+}
+
+/// Ringkasan alokasi & pelaporan dana kampanye (RPC `get_campaign_fund_summary`).
+class CampaignFundSummary {
+  const CampaignFundSummary({
+    required this.campaignId,
+    required this.campaignStatus,
+    required this.collectedAmount,
+    required this.disbursedAmount,
+    this.disbursedAt,
+    required this.totalReported,
+    required this.remainingUnreported,
+    required this.reportCount,
+  });
+
+  final String campaignId;
+  final String campaignStatus;
+  final int collectedAmount;
+  final int disbursedAmount;
+  final DateTime? disbursedAt;
+  final int totalReported;
+  final int remainingUnreported;
+  final int reportCount;
+
+  bool get isDisbursed =>
+      disbursedAmount > 0 ||
+      campaignStatus == 'disbursed' ||
+      campaignStatus == 'reported';
+
+  bool get hasRemainingToReport =>
+      disbursedAmount > 0 && remainingUnreported > 0;
+
+  bool get isFullyReported =>
+      disbursedAmount > 0 && remainingUnreported <= 0 && reportCount > 0;
+
+  factory CampaignFundSummary.fromMap(Map<String, dynamic> m) =>
+      CampaignFundSummary(
+        campaignId: (m['campaign_id'] ?? '') as String,
+        campaignStatus: (m['campaign_status'] ?? '') as String,
+        collectedAmount: asInt(m['collected_amount']),
+        disbursedAmount: asInt(m['disbursed_amount']),
+        disbursedAt: asDate(m['disbursed_at']),
+        totalReported: asInt(m['total_reported']),
+        remainingUnreported: asInt(m['remaining_unreported']),
+        reportCount: asInt(m['report_count']),
+      );
+}
+
+/// Menghitung sisa dana pencairan yang belum dilaporkan dari daftar laporan.
+int calculateRemainingReportable({
+  required int disbursedAmount,
+  required List<FundReport> reports,
+}) {
+  if (disbursedAmount <= 0) return 0;
+  final totalReported = reports.fold<int>(0, (sum, r) => sum + r.totalUsed);
+  return (disbursedAmount - totalReported).clamp(0, disbursedAmount);
 }
 
 /// Status pencairan (tabel `disbursements`).
@@ -215,4 +273,63 @@ class CampaignFormDraft {
         payload: Map<String, dynamic>.from((m['payload'] as Map?) ?? const {}),
         updatedAt: asDate(m['updated_at']),
       );
+}
+
+/// Data penerima bantuan untuk tampilan rincian pengajuan (owner/admin, Butir #8).
+class CampaignBeneficiaryInfo {
+  const CampaignBeneficiaryInfo({
+    required this.recipientType,
+    required this.recipientName,
+    required this.isSelf,
+    this.identityNumber,
+    this.contactPhone,
+  });
+
+  final String recipientType;
+  final String recipientName;
+  final bool isSelf;
+  final String? identityNumber;
+  final String? contactPhone;
+
+  factory CampaignBeneficiaryInfo.fromMap(Map<String, dynamic> m) =>
+      CampaignBeneficiaryInfo(
+        recipientType: (m['recipient_type'] ?? '') as String,
+        recipientName: (m['recipient_name'] ?? '') as String,
+        isSelf: (m['is_self'] ?? false) as bool,
+        identityNumber: m['identity_number'] as String?,
+        contactPhone: m['contact_phone'] as String?,
+      );
+}
+
+/// Dokumen pengajuan yang dapat dilihat pemilik kampanye / admin via JWT download.
+class CampaignDocumentItem {
+  const CampaignDocumentItem({
+    required this.type,
+    required this.fileName,
+    this.filePath = '',
+    this.url = '',
+  });
+
+  final String type;
+  final String fileName;
+  final String filePath;
+  final String url;
+
+  bool get isPdf => fileName.toLowerCase().endsWith('.pdf');
+  String get label => type == 'consent'
+      ? 'Surat persetujuan penerima'
+      : 'Dokumen pendukung';
+}
+
+/// Rincian pengajuan kampanye pada status pending_review (Butir #8).
+class CampaignSubmissionDetails {
+  const CampaignSubmissionDetails({
+    this.beneficiary,
+    this.documents = const [],
+  });
+
+  final CampaignBeneficiaryInfo? beneficiary;
+  final List<CampaignDocumentItem> documents;
+
+  bool get isEmpty => beneficiary == null && documents.isEmpty;
 }

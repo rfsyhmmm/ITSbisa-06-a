@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/models/campaign_extras.dart';
@@ -10,12 +11,16 @@ import 'package:itsbisa/screens/campaign/submit_review_page.dart';
 import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/goods_service.dart';
+import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/private_file_viewer.dart';
+import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 // Milik Satya (donasi barang sisi pemilik, F15).
 // Figma: S03.04 Kebutuhan Barang, S03.09 Kelola Kampanye (barang),
@@ -38,6 +43,8 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   final _unit = TextEditingController();
   final _description = TextEditingController();
   final List<GoodsNeedDraft> _needs = [];
+  bool _submitted = false;
+  bool _navigating = false;
 
   @override
   void initState() {
@@ -72,14 +79,30 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
   bool get _formEmpty =>
       _name.text.trim().isEmpty &&
       _quantity.text.trim().isEmpty &&
-      _unit.text.trim().isEmpty;
+      _unit.text.trim().isEmpty &&
+      _description.text.trim().isEmpty;
 
-  String? _required(String? v) =>
-      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
+  String? _required(String? v, [String message = 'Wajib diisi']) =>
+      (v == null || v.trim().isEmpty) ? message : null;
+
+  String? _validateQuantity(String? v) {
+    final raw = (v ?? '').trim();
+    if (raw.isEmpty) return 'Jumlah barang wajib diisi';
+    final n = int.tryParse(raw);
+    if (n == null || n <= 0) {
+      return 'Jumlah barang harus berupa angka lebih dari 0';
+    }
+    if (n > 100000) return 'Jumlah barang maksimal 100.000';
+    return null;
+  }
 
   /// Memindahkan isi form ke daftar kebutuhan. Mengembalikan false jika belum valid.
   bool _addCurrent() {
-    if (!_formKey.currentState!.validate()) return false;
+    if (!_submitted) setState(() => _submitted = true);
+    if (!_formKey.currentState!.validate()) {
+      showSnack(context, 'Periksa kembali data kebutuhan barang');
+      return false;
+    }
     final name = _name.text.trim();
     final unit = _unit.text.trim();
     if (_needs.any(
@@ -104,12 +127,14 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
       for (final c in [_name, _quantity, _unit, _description]) {
         c.clear();
       }
+      _submitted = false;
     });
     _formKey.currentState!.reset();
     return true;
   }
 
-  void _continue() {
+  Future<void> _continue() async {
+    if (_navigating) return;
     final args = _args;
     if (args == null) {
       showSnack(context, 'Isi informasi kampanye terlebih dahulu');
@@ -119,28 +144,39 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
     // Isian yang belum ditambahkan ikut disimpan.
     if (!_formEmpty && !_addCurrent()) return;
     if (_needs.isEmpty) {
+      if (!_submitted) setState(() => _submitted = true);
+      _formKey.currentState!.validate();
       showSnack(context, 'Tambahkan minimal satu kebutuhan barang');
       return;
     }
-    Navigator.pushNamed(
-      context,
-      AppRoutes.submitReview,
-      arguments: SubmitReviewArgs(
-        draft: args.draft.withGoodsNeeds(List.of(_needs)),
-        categoryName: args.categoryName,
-        organizer: args.organizer,
-      ),
-    );
+    setState(() => _navigating = true);
+    try {
+      await Navigator.pushNamed(
+        context,
+        AppRoutes.submitReview,
+        arguments: SubmitReviewArgs(
+          draft: args.draft.withGoodsNeeds(List.of(_needs)),
+          categoryName: args.categoryName,
+          organizer: args.organizer,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Form(
       key: _formKey,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
       child: ItsPage(
         title: 'Kebutuhan Barang',
         bottom: PrimaryButton(
           label: 'Lanjutkan Pengajuan',
+          isLoading: _navigating,
           onPressed: _continue,
         ),
         children: [
@@ -159,19 +195,15 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                   hintText: 'Buku bacaan',
                   counterText: '',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Nama barang wajib diisi'),
               ),
               const FieldLabel('Jumlah yang dibutuhkan'),
               TextFormField(
                 controller: _quantity,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(hintText: '50'),
-                validator: (v) {
-                  final n = int.tryParse((v ?? '').trim());
-                  if (n == null || n <= 0) return 'Isi angka lebih dari 0';
-                  if (n > 100000) return 'Jumlah terlalu besar';
-                  return null;
-                },
+                validator: _validateQuantity,
               ),
               const FieldLabel('Satuan'),
               TextFormField(
@@ -181,7 +213,7 @@ class _GoodsNeedsFormPageState extends State<GoodsNeedsFormPage> {
                   hintText: 'Buku',
                   counterText: '',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Satuan barang wajib diisi'),
               ),
               const FieldLabel('Keterangan'),
               TextFormField(
@@ -269,44 +301,89 @@ class GoodsManagePage extends StatefulWidget {
 }
 
 class _ManageData {
-  const _ManageData(this.campaign, this.needs, this.offers, this.review);
+  const _ManageData(
+    this.campaign,
+    this.needs,
+    this.offers,
+    this.review, {
+    this.submission,
+  });
 
   final Campaign campaign;
   final List<GoodsNeed> needs;
   final List<GoodsOffer> offers;
   final CampaignReview? review;
+  final CampaignSubmissionDetails? submission;
 }
 
 enum _OfferFilter { all, waiting, accepted, rejected, received }
 
-class _GoodsManagePageState extends State<GoodsManagePage> {
+class _GoodsManagePageState extends State<GoodsManagePage>
+    with RefreshVisiblePage<GoodsManagePage> {
+  @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_goods_needs',
+    'goods_donations',
+    'goods_handovers',
+    'campaign_reviews',
+    'campaign_beneficiaries',
+    'campaign_documents',
+  ];
+
+  @override
+  Future<void> refreshVisibleData() => _refresh();
+
   late Future<_ManageData> _future = _load();
   _OfferFilter _filter = _OfferFilter.all;
+  String? _selectedNeedId;
+
+  Future<CampaignSubmissionDetails?> _loadSubmission(String id) async {
+    try {
+      return await CampaignService.fetchSubmissionDetails(id);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<_ManageData> _load() async {
     final id = widget.campaign.id;
     final campaign = await CampaignService.fetchCampaign(id) ?? widget.campaign;
-    final (needs, offers, review) = await (
+    final submissionFuture = campaign.status == CampaignStatus.pendingReview
+        ? _loadSubmission(id)
+        : Future<CampaignSubmissionDetails?>.value(null);
+    final (needs, offers, review, submission) = await (
       GoodsService.fetchNeeds(id),
       GoodsService.fetchOffers(id),
       CampaignService.fetchLatestReview(id),
+      submissionFuture,
     ).wait;
-    return _ManageData(campaign, needs, offers, review);
+    return _ManageData(
+      campaign,
+      needs,
+      offers,
+      review,
+      submission: submission,
+    );
   }
 
   Future<void> _refresh() async {
     setState(() {
       _future = _load();
     });
-    await _future;
+    try {
+      await _future;
+    } catch (_) {
+      // Kesalahan ditampilkan oleh FutureBuilder.
+    }
   }
 
   Future<void> _open(Widget page) async {
-    final changed = await Navigator.push<bool>(
+    await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => page),
     );
-    if (changed == true && mounted) _refresh();
+    if (mounted) _refresh();
   }
 
   bool _matches(GoodsOffer o) => switch (_filter) {
@@ -339,7 +416,20 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
         }
         final c = data.campaign;
         final needById = {for (final n in data.needs) n.id: n};
-        final visible = data.offers.where(_matches).toList();
+        final activeNeedId =
+            _selectedNeedId != null &&
+                data.needs.any((n) => n.id == _selectedNeedId)
+            ? _selectedNeedId
+            : null;
+        final activeNeed = activeNeedId == null ? null : needById[activeNeedId];
+        final nonCancelledOffers = data.offers
+            .where((o) => o.status != GoodsOfferStatus.cancelled)
+            .toList();
+        final visible = GoodsPolicy.filterOffersByNeed(
+          data.offers.where(_matches).toList(),
+          needId: activeNeedId,
+          needItemName: activeNeed?.itemName,
+        );
         final waiting = data.offers
             .where((o) => o.status == GoodsOfferStatus.offered)
             .length;
@@ -357,7 +447,9 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
               children: [
                 for (final n in data.needs)
                   CardText(
-                    '${n.itemName}: ${n.receivedQuantity}/${n.targetQuantity} ${n.unit} diterima',
+                    n.acceptedQuantity > 0
+                        ? '${n.itemName}: ${n.receivedQuantity}/${n.targetQuantity} ${n.unit} diterima (${n.acceptedQuantity} dijadwalkan/disetujui)'
+                        : '${n.itemName}: ${n.receivedQuantity}/${n.targetQuantity} ${n.unit} diterima',
                   ),
                 if (c.isActive) CardText('Sisa ${c.daysLeft} hari'),
                 if (!c.isActive && c.deadline != null)
@@ -375,6 +467,23 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
                     value: _filter,
                     onChanged: (f) => setState(() => _filter = f),
                   ),
+                  if (data.needs.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    const CardText('Filter barang', muted: true),
+                    _NeedFilterChips(
+                      needs: data.needs,
+                      counts: {
+                        for (final n in data.needs)
+                          n.id: GoodsPolicy.filterOffersByNeed(
+                            nonCancelledOffers,
+                            needId: n.id,
+                            needItemName: n.itemName,
+                          ).length,
+                      },
+                      selectedNeedId: activeNeedId,
+                      onChanged: (id) => setState(() => _selectedNeedId = id),
+                    ),
+                  ],
                   if (visible.isEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 12),
@@ -387,11 +496,23 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
               ),
               for (final o in visible)
                 _OfferCard(
+                  campaign: c,
                   offer: o,
                   need: needById[o.needId],
-                  onReview: () =>
-                      _open(_OfferReviewPage(campaign: c, offer: o)),
-                  onReceive: () => _open(_ReceiptPage(campaign: c, offer: o)),
+                  onReview: () => _open(
+                    _OfferReviewPage(
+                      campaign: c,
+                      offer: o,
+                      need: needById[o.needId],
+                    ),
+                  ),
+                  onReceive: () => _open(
+                    _ReceiptPage(
+                      campaign: c,
+                      offer: o,
+                      need: needById[o.needId],
+                    ),
+                  ),
                 ),
             ],
             InfoCard(
@@ -414,8 +535,8 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
   }
 
   List<Widget> _statusCards(_ManageData d) => switch (d.campaign.status) {
-    CampaignStatus.pendingReview => const [
-      InfoCard(
+    CampaignStatus.pendingReview => [
+      const InfoCard(
         title: 'Menunggu verifikasi admin',
         titleColor: AppColors.navy,
         children: [
@@ -424,6 +545,8 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
           ),
         ],
       ),
+      if (d.submission != null && !d.submission!.isEmpty)
+        _submissionDetailsCard(d.submission!),
     ],
     CampaignStatus.rejected => [
       InfoCard(
@@ -444,6 +567,63 @@ class _GoodsManagePageState extends State<GoodsManagePage> {
     ],
     _ => const [],
   };
+
+  Widget _submissionDetailsCard(CampaignSubmissionDetails submission) {
+    final b = submission.beneficiary;
+    final roleLabel = b == null
+        ? ''
+        : b.isSelf
+        ? 'diri sendiri'
+        : (b.recipientType.isNotEmpty ? b.recipientType : 'orang lain');
+    return InfoCard(
+      title: 'Rincian pengajuan',
+      children: [
+        if (b != null) ...[
+          CardText('Penerima: ${b.recipientName} ($roleLabel)'),
+          if ((b.identityNumber ?? '').isNotEmpty)
+            CardText('Identitas: ${b.identityNumber}', muted: true),
+          if ((b.contactPhone ?? '').isNotEmpty)
+            CardText('Kontak: ${b.contactPhone}', muted: true),
+        ],
+        if (submission.documents.isNotEmpty) ...[
+          if (b != null) const SizedBox(height: 8),
+          const CardText('Dokumen yang diunggah', bold: true),
+          for (final doc in submission.documents)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: Icon(
+                doc.isPdf
+                    ? Icons.picture_as_pdf_outlined
+                    : Icons.image_outlined,
+                color: AppColors.primary,
+              ),
+              title: Text(doc.label),
+              subtitle: Text(
+                doc.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Icon(
+                doc.isPdf ? Icons.open_in_new : Icons.visibility_outlined,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
+              onTap: () => _openDocument(doc),
+            ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _openDocument(CampaignDocumentItem doc) =>
+      PrivateFileViewer.show(
+        context,
+        bucket: Buckets.documents,
+        filePath: doc.filePath,
+        fileName: doc.fileName,
+        title: doc.label,
+      );
 }
 
 class _FilterChips extends StatelessWidget {
@@ -485,15 +665,72 @@ class _FilterChips extends StatelessWidget {
   }
 }
 
+class _NeedFilterChips extends StatelessWidget {
+  const _NeedFilterChips({
+    required this.needs,
+    required this.counts,
+    required this.selectedNeedId,
+    required this.onChanged,
+  });
+
+  final List<GoodsNeed> needs;
+  final Map<String, int> counts;
+  final String? selectedNeedId;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        ChoiceChip(
+          label: const Text('Semua barang'),
+          selected: selectedNeedId == null,
+          onSelected: (_) => onChanged(null),
+          showCheckmark: false,
+          selectedColor: AppColors.primary,
+          backgroundColor: AppColors.primaryLight,
+          side: BorderSide.none,
+          labelStyle: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: selectedNeedId == null
+                ? Colors.white
+                : AppColors.textPrimary,
+          ),
+        ),
+        for (final n in needs)
+          ChoiceChip(
+            label: Text('${n.itemName} (${counts[n.id] ?? 0})'),
+            selected: selectedNeedId == n.id,
+            onSelected: (_) => onChanged(n.id),
+            showCheckmark: false,
+            selectedColor: AppColors.primary,
+            backgroundColor: AppColors.primaryLight,
+            side: BorderSide.none,
+            labelStyle: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: selectedNeedId == n.id
+                  ? Colors.white
+                  : AppColors.textPrimary,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// Kartu satu tawaran di daftar S06.05.
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
+    required this.campaign,
     required this.offer,
     required this.need,
     required this.onReview,
     required this.onReceive,
   });
 
+  final Campaign campaign;
   final GoodsOffer offer;
   final GoodsNeed? need;
   final VoidCallback onReview;
@@ -501,8 +738,28 @@ class _OfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = campaign;
     final o = offer;
     final h = o.handover;
+    final isCampaignActionable =
+        c.status == CampaignStatus.active ||
+        c.status == CampaignStatus.completed;
+    final isCampaignOpenForApproval =
+        c.isActive &&
+        (c.deadline == null || c.deadline!.isAfter(DateTime.now()));
+    final canReject = GoodsPolicy.canRejectOffer(
+      campaignStatus: c.status,
+      offer: o,
+    );
+    final canSchedule = GoodsPolicy.canScheduleHandover(
+      campaignStatus: c.status,
+      offer: o,
+    );
+    final canConfirm = GoodsPolicy.canConfirmReceipt(
+      campaignStatus: c.status,
+      offer: o,
+      need: need,
+    );
     final color = switch (o.status) {
       GoodsOfferStatus.rejected ||
       GoodsOfferStatus.cancelled => AppColors.danger,
@@ -529,12 +786,29 @@ class _OfferCard extends StatelessWidget {
         ],
         if (o.status == GoodsOfferStatus.received)
           CardText('Diterima ${formatDateTime(h?.receivedAt)}', muted: true),
-        if (o.status == GoodsOfferStatus.offered)
-          CardButton(label: 'Tinjau Tawaran', onPressed: onReview)
-        else if (o.status == GoodsOfferStatus.accepted && h == null)
+        if (o.status == GoodsOfferStatus.offered && canReject)
+          CardButton(
+            label: isCampaignOpenForApproval
+                ? 'Tinjau Tawaran'
+                : 'Tolak Tawaran',
+            onPressed: onReview,
+          )
+        else if (o.status == GoodsOfferStatus.accepted &&
+            h == null &&
+            canSchedule)
           CardButton(label: 'Atur Jadwal Serah Terima', onPressed: onReview)
-        else if (o.status == GoodsOfferStatus.accepted)
-          CardButton(label: 'Tandai Diterima', onPressed: onReceive),
+        else if (o.status == GoodsOfferStatus.accepted && h != null) ...[
+          if (canConfirm)
+            CardButton(label: 'Tandai Diterima', onPressed: onReceive)
+          else if (isCampaignActionable &&
+              need != null &&
+              o.quantity > need!.remaining)
+            CardText(
+              'Melebihi sisa target (${need!.remaining} ${need!.unit})',
+              muted: true,
+              color: AppColors.danger,
+            ),
+        ],
       ],
     );
   }
@@ -545,10 +819,15 @@ class _OfferCard extends StatelessWidget {
 /// S06.06 "Tinjau Tawaran Barang": terima/tolak, lalu jadwal serah terima.
 /// Jika tawaran sudah diterima tetapi belum dijadwalkan, hanya bagian jadwal yang tampil.
 class _OfferReviewPage extends StatefulWidget {
-  const _OfferReviewPage({required this.campaign, required this.offer});
+  const _OfferReviewPage({
+    required this.campaign,
+    required this.offer,
+    this.need,
+  });
 
   final Campaign campaign;
   final GoodsOffer offer;
+  final GoodsNeed? need;
 
   @override
   State<_OfferReviewPage> createState() => _OfferReviewPageState();
@@ -558,9 +837,10 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
   final _formKey = GlobalKey<FormState>();
   final _reasonKey = GlobalKey();
   final _reason = TextEditingController();
+  final _approvedQty = TextEditingController();
   final _location = TextEditingController();
   final _notes = TextEditingController();
-  late bool _approve = true;
+  late bool _approve;
   DateTime? _schedule;
   bool _saving = false;
   late final Future<List<String?>> _photos = Future.wait(
@@ -569,9 +849,63 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
 
   bool get _alreadyAccepted => widget.offer.status == GoodsOfferStatus.accepted;
 
+  int get _maxApprovableQty => GoodsPolicy.maxApprovableQuantity(
+    campaignStatus: widget.campaign.status,
+    deadline: widget.campaign.deadline,
+    offer: widget.offer,
+    need: widget.need,
+  );
+
+  bool get _canApproveAny => _maxApprovableQty > 0;
+
+  bool get _requiresPartialAdjustment =>
+      _canApproveAny && _maxApprovableQty < widget.offer.quantity;
+
+  int? get _parsedApprovedQty => int.tryParse(_approvedQty.text.trim());
+
+  bool get _canReject => GoodsPolicy.canRejectOffer(
+    campaignStatus: widget.campaign.status,
+    offer: widget.offer,
+  );
+
+  bool get _canSchedule => GoodsPolicy.canScheduleHandover(
+    campaignStatus: widget.campaign.status,
+    offer: widget.offer,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _approve = _canApproveAny;
+    if (_requiresPartialAdjustment) {
+      _approvedQty.text = '$_maxApprovableQty';
+    }
+    if (!_alreadyAccepted && !_canApproveAny) {
+      final need = widget.need;
+      _reason.text = need != null && need.remainingForApproval <= 0
+          ? 'Kuota kebutuhan ${need.itemName} sudah terpenuhi.'
+          : 'Kampanye sudah selesai atau melewati tenggat.';
+    }
+  }
+
+  String _cannotApproveReason() {
+    final c = widget.campaign;
+    final o = widget.offer;
+    final need = widget.need;
+    if (!c.isActive ||
+        (c.deadline != null && !c.deadline!.isAfter(DateTime.now()))) {
+      return 'Kampanye sudah selesai atau melewati tenggat; tawaran baru tidak dapat disetujui.';
+    }
+    if (need != null && o.quantity > need.remainingForApproval) {
+      return 'Tawaran (${o.quantity} ${o.unit}) melebihi sisa kuota (${need.remainingForApproval} ${need.unit}).';
+    }
+    return 'Tawaran tidak dapat disetujui pada status kampanye saat ini.';
+  }
+
   @override
   void dispose() {
     _reason.dispose();
+    _approvedQty.dispose();
     _location.dispose();
     _notes.dispose();
     super.dispose();
@@ -614,7 +948,28 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
 
   Future<void> _save() async {
     if (_saving) return;
-    final approve = _alreadyAccepted || _approve;
+    final canApprove = _canApproveAny;
+    final requiresPartial = _requiresPartialAdjustment;
+    final approve = _alreadyAccepted || (canApprove && _approve);
+    if (!_alreadyAccepted && _approve && !canApprove) {
+      setState(() => _approve = false);
+      showSnack(context, _cannotApproveReason());
+      return;
+    }
+    if (!_alreadyAccepted && !approve && !_canReject) {
+      showSnack(
+        context,
+        'Tawaran tidak dapat diproses pada status kampanye saat ini.',
+      );
+      return;
+    }
+    if (_alreadyAccepted && !_canSchedule) {
+      showSnack(
+        context,
+        'Jadwal serah terima tidak dapat diatur pada status kampanye saat ini.',
+      );
+      return;
+    }
     final valid = _formKey.currentState!.validate();
     if (!approve && _reason.text.trim().isEmpty) {
       final reasonContext = _reasonKey.currentContext;
@@ -626,6 +981,24 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
       return;
     }
     if (!valid) return;
+    final approvedQty = requiresPartial
+        ? (_parsedApprovedQty ?? 0)
+        : widget.offer.quantity;
+    if (!_alreadyAccepted &&
+        approve &&
+        !GoodsPolicy.canApproveOfferWithQuantity(
+          campaignStatus: widget.campaign.status,
+          deadline: widget.campaign.deadline,
+          offer: widget.offer,
+          approvedQuantity: approvedQty,
+          need: widget.need,
+        )) {
+      showSnack(
+        context,
+        'Jumlah yang disetujui harus antara 1 dan $_maxApprovableQty ${widget.offer.unit}.',
+      );
+      return;
+    }
     if (approve && _schedule == null) {
       showSnack(context, 'Pilih jadwal serah terima');
       return;
@@ -637,6 +1010,7 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
           widget.offer.id,
           approve: approve,
           reason: _reason.text,
+          approvedQuantity: approve && requiresPartial ? approvedQty : null,
         );
       }
       if (approve) {
@@ -648,9 +1022,14 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
         );
       }
       if (!mounted) return;
+      final isAdjusted = !_alreadyAccepted && approve && requiresPartial;
       showSnack(
         context,
-        approve ? 'Tawaran diterima dan dijadwalkan.' : 'Tawaran ditolak.',
+        !approve
+            ? 'Tawaran ditolak.'
+            : isAdjusted
+            ? 'Tawaran disetujui sebanyak $approvedQty ${widget.offer.unit} dan dijadwalkan.'
+            : 'Tawaran diterima dan dijadwalkan.',
       );
       Navigator.pop(context, true);
     } catch (e) {
@@ -667,7 +1046,14 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
   @override
   Widget build(BuildContext context) {
     final o = widget.offer;
-    final approve = _alreadyAccepted || _approve;
+    final need = widget.need;
+    final canApprove = _canApproveAny;
+    final requiresPartial = _requiresPartialAdjustment;
+    final effectiveApprove = canApprove && _approve;
+    final approve = _alreadyAccepted || effectiveApprove;
+    final canSubmit = _alreadyAccepted
+        ? _canSchedule
+        : (effectiveApprove ? canApprove : _canReject);
     return Form(
       key: _formKey,
       child: ItsPage(
@@ -678,11 +1064,13 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
           label: _alreadyAccepted
               ? 'Simpan Jadwal'
               : approve
-              ? 'Terima Tawaran'
+              ? (requiresPartial
+                    ? 'Terima ${_parsedApprovedQty ?? _maxApprovableQty} ${o.unit}'
+                    : 'Terima Tawaran')
               : 'Tolak Tawaran',
           color: approve ? null : AppColors.danger,
           isLoading: _saving,
-          onPressed: _save,
+          onPressed: canSubmit ? _save : null,
         ),
         children: [
           InfoCard(
@@ -695,6 +1083,13 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
                 CardText('Keterangan: ${o.itemDescription}'),
               if ((o.message ?? '').isNotEmpty)
                 CardText('Catatan: ${o.message}'),
+              if (need != null)
+                CardText(
+                  'Kuota kebutuhan: ${need.receivedQuantity} diterima, '
+                  '${need.acceptedQuantity} disetujui/dijadwalkan · '
+                  'sisa kuota ${need.remainingForApproval} dari ${need.targetQuantity} ${need.unit}',
+                  muted: true,
+                ),
             ],
           ),
           InfoCard(
@@ -727,8 +1122,12 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
                         scrollDirection: Axis.horizontal,
                         itemCount: urls.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (_, i) => ClipRRect(
-                          borderRadius: BorderRadius.circular(12),
+                        itemBuilder: (_, i) => TappableImagePreview(
+                          onTap: () => ImagePreviewDialog.showNetwork(
+                            context,
+                            urls[i],
+                            title: 'Foto dokumentasi barang ${i + 1}',
+                          ),
                           child: Image.network(
                             urls[i],
                             width: 96,
@@ -750,18 +1149,60 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
             InfoCard(
               title: 'Keputusan penggalang',
               children: [
+                if (!canApprove)
+                  CardText(_cannotApproveReason(), color: AppColors.danger),
                 const FieldLabel('Keputusan'),
                 DropdownButtonFormField<bool>(
-                  initialValue: _approve,
-                  items: const [
-                    DropdownMenuItem(value: true, child: Text('Terima')),
-                    DropdownMenuItem(value: false, child: Text('Tolak')),
+                  key: ValueKey(canApprove),
+                  initialValue: effectiveApprove,
+                  items: [
+                    if (canApprove)
+                      const DropdownMenuItem(
+                        value: true,
+                        child: Text('Terima'),
+                      ),
+                    const DropdownMenuItem(value: false, child: Text('Tolak')),
                   ],
-                  onChanged: _saving
+                  onChanged: (_saving || !canApprove)
                       ? null
-                      : (v) => setState(() => _approve = v ?? true),
+                      : (v) => setState(() => _approve = v ?? false),
                 ),
-                if (!_approve) ...[
+                if (effectiveApprove && requiresPartial) ...[
+                  const SizedBox(height: 10),
+                  CardText(
+                    'Tawaran (${o.quantity} ${o.unit}) melebihi sisa kuota (${need!.remainingForApproval} ${o.unit}). '
+                    'Anda dapat menyetujui maksimal $_maxApprovableQty ${o.unit} tanpa meminta donatur mengajukan ulang.',
+                    color: AppColors.warning,
+                  ),
+                  FieldLabel('Jumlah yang disetujui (${o.unit})'),
+                  TextFormField(
+                    controller: _approvedQty,
+                    enabled: !_saving,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: InputDecoration(
+                      hintText: '$_maxApprovableQty',
+                      suffixText: o.unit,
+                    ),
+                    onChanged: (_) => setState(() {}),
+                    validator: (v) {
+                      if (!effectiveApprove || !requiresPartial) return null;
+                      final raw = (v ?? '').trim();
+                      if (raw.isEmpty) {
+                        return 'Jumlah yang disetujui wajib diisi';
+                      }
+                      final qty = int.tryParse(raw);
+                      if (qty == null || qty < 1) {
+                        return 'Jumlah minimal 1 ${o.unit}';
+                      }
+                      if (qty > _maxApprovableQty) {
+                        return 'Maksimal $_maxApprovableQty ${o.unit} sesuai sisa kuota';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+                if (!effectiveApprove) ...[
                   const FieldLabel('Alasan penolakan'),
                   TextFormField(
                     key: _reasonKey,
@@ -772,7 +1213,7 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
                       hintText: 'Isi alasan jika tawaran ditolak.',
                     ),
                     validator: (v) =>
-                        !_approve && (v == null || v.trim().isEmpty)
+                        !effectiveApprove && (v == null || v.trim().isEmpty)
                         ? 'Alasan wajib diisi'
                         : null,
                   ),
@@ -835,10 +1276,15 @@ class _OfferReviewPageState extends State<_OfferReviewPage> {
 /// S06.08 "Konfirmasi Penerimaan" = tombol "Tandai diterima".
 /// Bukti foto wajib (constraint goods_handovers: received_at butuh receipt_photo_path).
 class _ReceiptPage extends StatefulWidget {
-  const _ReceiptPage({required this.campaign, required this.offer});
+  const _ReceiptPage({
+    required this.campaign,
+    required this.offer,
+    this.need,
+  });
 
   final Campaign campaign;
   final GoodsOffer offer;
+  final GoodsNeed? need;
 
   @override
   State<_ReceiptPage> createState() => _ReceiptPageState();
@@ -847,6 +1293,20 @@ class _ReceiptPage extends StatefulWidget {
 class _ReceiptPageState extends State<_ReceiptPage> {
   PickedFile? _photo;
   bool _saving = false;
+
+  bool get _canConfirm => GoodsPolicy.canConfirmReceipt(
+    campaignStatus: widget.campaign.status,
+    offer: widget.offer,
+    need: widget.need,
+  );
+
+  String _cannotConfirmReason() {
+    final need = widget.need;
+    if (need != null && widget.offer.quantity > need.remaining) {
+      return 'Jumlah tawaran (${widget.offer.quantity} ${widget.offer.unit}) melebihi sisa target (${need.remaining} ${need.unit}).';
+    }
+    return 'Penerimaan barang tidak dapat dikonfirmasi pada status kampanye saat ini.';
+  }
 
   Future<void> _pickPhoto() async {
     try {
@@ -860,6 +1320,11 @@ class _ReceiptPageState extends State<_ReceiptPage> {
   }
 
   Future<void> _confirm() async {
+    if (_saving) return;
+    if (!_canConfirm) {
+      showSnack(context, _cannotConfirmReason());
+      return;
+    }
     final photo = _photo;
     if (photo == null) {
       showSnack(context, 'Lampirkan foto barang yang telah diterima');
@@ -885,12 +1350,14 @@ class _ReceiptPageState extends State<_ReceiptPage> {
   Widget build(BuildContext context) {
     final o = widget.offer;
     final h = o.handover;
+    final need = widget.need;
+    final canConfirm = _canConfirm;
     return ItsPage(
       title: 'Konfirmasi Penerimaan',
       bottom: PrimaryButton(
         label: 'Konfirmasi Barang Diterima',
         isLoading: _saving,
-        onPressed: _confirm,
+        onPressed: canConfirm ? _confirm : null,
       ),
       children: [
         InfoCard(
@@ -899,11 +1366,18 @@ class _ReceiptPageState extends State<_ReceiptPage> {
           children: [
             CardText('Tawaran ${o.donorLabel} · ${o.itemName}'),
             CardText('Jumlah ditawarkan: ${o.quantity} ${o.unit}'),
+            if (need != null)
+              CardText(
+                'Sisa target kebutuhan: ${need.remaining} dari ${need.targetQuantity} ${need.unit}',
+                muted: true,
+              ),
             if (h != null)
               CardText(
                 'Serah terima: ${h.location}, ${formatDateTime(h.scheduledAt)}',
                 muted: true,
               ),
+            if (!canConfirm)
+              CardText(_cannotConfirmReason(), color: AppColors.danger),
           ],
         ),
         InfoCard(
@@ -927,8 +1401,12 @@ class _ReceiptPageState extends State<_ReceiptPage> {
             ),
             if (_photo != null) ...[
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+              TappableImagePreview(
+                onTap: () => ImagePreviewDialog.showMemory(
+                  context,
+                  _photo!.bytes,
+                  title: 'Pratinjau bukti penerimaan',
+                ),
                 child: Image.memory(
                   _photo!.bytes,
                   height: 140,

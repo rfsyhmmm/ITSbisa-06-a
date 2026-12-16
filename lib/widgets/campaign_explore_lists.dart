@@ -58,23 +58,28 @@ class HorizontalMoneyCampaignList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 334,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: padding,
-        clipBehavior: Clip.none,
-        itemCount: campaigns.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, i) {
-          final c = campaigns[i];
-          return CampaignCard(
-            campaign: c,
-            width: 190,
-            onTap: () => onOpen(c),
-            onDonate: c.acceptsDonation ? () => onOpen(c, donate: true) : null,
-          );
-        },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: padding,
+      clipBehavior: Clip.none,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < campaigns.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              CampaignCard(
+                campaign: campaigns[i],
+                width: 204,
+                fillHeight: true,
+                onTap: () => onOpen(campaigns[i]),
+                onDonate: campaigns[i].acceptsDonation
+                    ? () => onOpen(campaigns[i], donate: true)
+                    : null,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

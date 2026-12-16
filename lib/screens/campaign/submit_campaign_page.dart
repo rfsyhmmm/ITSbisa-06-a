@@ -11,6 +11,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/utils/parse.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/payout_sheet.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
@@ -56,6 +57,9 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   Object? _loadError;
   Timer? _saveTimer;
   bool _autosaveReady = false;
+  bool _submitted = false;
+  bool _navigating = false;
+  final DateTime _formStartedAt = DateTime.now();
 
   bool get _isGoods => ModalRoute.of(context)?.settings.arguments == 'goods';
 
@@ -120,11 +124,21 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   /// Simpan diam-diam; kegagalan tidak boleh mengganggu pengisian form.
   Future<void> _saveDraft() async {
     _saveTimer?.cancel();
-    if (!_autosaveReady || !_hasContent) return;
+    if (!mounted || !_autosaveReady || !_hasContent) return;
     final type = _type;
+    if (!CampaignService.shouldSaveDraft(
+      type: type,
+      formStartedAt: _formStartedAt,
+    )) {
+      return;
+    }
     final payload = _payload();
     try {
-      await CampaignService.saveFormDraft(type, payload);
+      await CampaignService.saveFormDraft(
+        type,
+        payload,
+        formStartedAt: _formStartedAt,
+      );
     } catch (_) {}
   }
 
@@ -221,19 +235,59 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
     }
   }
 
-  String? _required(String? v) =>
-      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null;
+  String? _required(String? v, [String message = 'Wajib diisi']) =>
+      (v == null || v.trim().isEmpty) ? message : null;
 
-  void _review() {
-    if (!_formKey.currentState!.validate()) return;
-    String? problem;
-    if (_deadline == null) {
-      problem = 'Pilih tenggat kampanye';
-    } else if (_documents.isEmpty) {
+  String? _validateTarget(String? v) {
+    final raw = (v ?? '').trim();
+    if (raw.isEmpty) return 'Target dana wajib diisi';
+    final amount = parseRupiah(raw);
+    if (amount <= 0) return 'Target dana harus lebih dari Rp0';
+    if (amount < 50000) return 'Target dana minimal Rp50.000';
+    return null;
+  }
+
+  String? _validateStory(String? v) {
+    final text = (v ?? '').trim();
+    if (text.isEmpty) return 'Cerita kampanye wajib diisi';
+    if (text.length < 30) return 'Cerita kampanye minimal 30 karakter';
+    return null;
+  }
+
+  String? _validatePhone(String? v) {
+    final raw = (v ?? '').trim();
+    if (raw.isEmpty) return null;
+    if (!RegExp(r'^\+?[0-9\s\-]+$').hasMatch(raw)) {
+      return 'Format nomor HP tidak valid';
+    }
+    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length < 9 || digits.length > 15) {
+      return 'Nomor HP harus terdiri dari 9–15 digit';
+    }
+    return null;
+  }
+
+  String? get _deadlineError {
+    if (_deadline == null) return 'Tenggat kampanye wajib dipilih';
+    if (!_deadline!.isAfter(DateTime.now())) {
+      return 'Tenggat kampanye harus lebih dari hari ini';
+    }
+    return null;
+  }
+
+  Future<void> _review() async {
+    if (_navigating) return;
+    if (!_submitted) setState(() => _submitted = true);
+    if (!_formKey.currentState!.validate()) {
+      showSnack(context, 'Periksa kembali isian yang belum valid');
+      return;
+    }
+    String? problem = _deadlineError;
+    if (problem == null && _documents.isEmpty) {
       problem = 'Unggah minimal satu dokumen pendukung';
-    } else if (!_isSelf && _consent == null) {
+    } else if (problem == null && !_isSelf && _consent == null) {
       problem = 'Unggah surat persetujuan penerima';
-    } else if (!_isGoods && !(_payout?.isComplete ?? false)) {
+    } else if (problem == null && !_isGoods && !(_payout?.isComplete ?? false)) {
       problem = 'Lengkapi rekening pencairan terlebih dahulu';
     }
     if (problem != null) {
@@ -257,15 +311,21 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       consent: _isSelf ? null : _consent,
       campaignType: _isGoods ? 'goods' : 'money',
     );
-    Navigator.pushNamed(
-      context,
-      _isGoods ? AppRoutes.goodsNeeds : AppRoutes.submitReview,
-      arguments: SubmitReviewArgs(
-        draft: draft,
-        categoryName: _categories.firstWhere((c) => c.id == _categoryId).name,
-        organizer: _payout?.fullName ?? '',
-      ),
-    );
+    _saveTimer?.cancel();
+    setState(() => _navigating = true);
+    try {
+      await Navigator.pushNamed(
+        context,
+        _isGoods ? AppRoutes.goodsNeeds : AppRoutes.submitReview,
+        arguments: SubmitReviewArgs(
+          draft: draft,
+          categoryName: _categories.firstWhere((c) => c.id == _categoryId).name,
+          organizer: _payout?.fullName ?? '',
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _navigating = false);
+    }
   }
 
   @override
@@ -287,14 +347,24 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) _saveDraft();
+        if (didPop &&
+            CampaignService.shouldSaveDraft(
+              type: _type,
+              formStartedAt: _formStartedAt,
+            )) {
+          _saveDraft();
+        }
       },
       child: Form(
       key: _formKey,
+      autovalidateMode: _submitted
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
       child: ItsPage(
         title: 'Informasi Kampanye',
         bottom: PrimaryButton(
           label: _isGoods ? 'Lanjut ke Kebutuhan Barang' : 'Tinjau Pengajuan',
+          isLoading: _navigating,
           onPressed: _review,
         ),
         children: [
@@ -310,7 +380,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                   hintText: 'Contoh: Dukungan UKT mahasiswa ITS',
                   counterText: '',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Judul kampanye wajib diisi'),
               ),
               const FieldLabel('Kategori'),
               DropdownButtonFormField<String>(
@@ -324,7 +394,8 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                   setState(() => _categoryId = v);
                   _scheduleSave();
                 },
-                validator: (v) => v == null ? 'Pilih kategori' : null,
+                validator: (v) =>
+                    v == null ? 'Kategori bantuan wajib dipilih' : null,
               ),
               const SizedBox(height: 12),
               _CoverTile(
@@ -342,17 +413,16 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                   prefixText: 'Rp ',
                   hintText: '0',
                 ),
-                validator: (v) => parseRupiah(v ?? '') < 50000
-                    ? 'Target minimal Rp50.000'
-                    : null,
+                validator: _validateTarget,
               ),
               const FieldLabel('Tenggat kampanye'),
               InkWell(
                 onTap: _pickDeadline,
                 borderRadius: BorderRadius.circular(12),
                 child: InputDecorator(
-                  decoration: const InputDecoration(
-                    suffixIcon: Icon(Icons.event),
+                  decoration: InputDecoration(
+                    suffixIcon: const Icon(Icons.event),
+                    errorText: _submitted ? _deadlineError : null,
                   ),
                   child: Text(
                     _deadline == null
@@ -373,9 +443,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                 decoration: const InputDecoration(
                   hintText: 'Jelaskan latar belakang, kebutuhan, dan rencana penggunaan bantuan.',
                 ),
-                validator: (v) => (v == null || v.trim().length < 30)
-                    ? 'Minimal 30 karakter'
-                    : null,
+                validator: _validateStory,
               ),
             ],
           ),
@@ -419,7 +487,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
                 decoration: const InputDecoration(
                   hintText: 'Masukkan nama penerima',
                 ),
-                validator: _required,
+                validator: (v) => _required(v, 'Nama penerima wajib diisi'),
               ),
               const FieldLabel('Identitas penerima'),
               TextFormField(
@@ -432,6 +500,10 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
               TextFormField(
                 controller: _phone,
                 keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  hintText: 'Contoh: 081234567890',
+                ),
+                validator: _validatePhone,
               ),
               const SizedBox(height: 8),
               const CardText(
@@ -520,11 +592,19 @@ class _CoverTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Stack(
         children: [
-          Image.memory(
-            file!.bytes,
-            height: 150,
-            width: double.infinity,
-            fit: BoxFit.cover,
+          TappableImagePreview(
+            borderRadius: BorderRadius.zero,
+            onTap: () => ImagePreviewDialog.showMemory(
+              context,
+              file!.bytes,
+              title: 'Pratinjau foto sampul',
+            ),
+            child: Image.memory(
+              file!.bytes,
+              height: 150,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
           ),
           Positioned(
             top: 6,

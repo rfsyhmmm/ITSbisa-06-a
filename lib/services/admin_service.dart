@@ -11,17 +11,19 @@ import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/file_pick_service.dart';
 import 'package:itsbisa/services/storage_service.dart';
 
-/// Dokumen pendukung yang diperiksa admin.
+/// Dokumen pendukung yang diperiksa admin (diunduh on-demand via JWT).
 class CampaignDocument {
   const CampaignDocument({
     required this.type,
     required this.fileName,
-    required this.url,
+    required this.filePath,
+    this.url = '',
   });
 
   final String type;
   final String fileName;
-  final String url; // signed URL, berlaku 1 jam
+  final String filePath;
+  final String url;
 }
 
 /// Data penerima bantuan.
@@ -110,21 +112,15 @@ class AdminService {
         .select('document_type, file_name, file_path')
         .eq('campaign_id', campaignId)
         .order('created_at');
-    final docs = <CampaignDocument>[];
-    for (final r in rows) {
-      final url = await StorageService.signedUrl(
-        Buckets.documents,
-        r['file_path'] as String,
-      );
-      docs.add(
-        CampaignDocument(
-          type: r['document_type'] as String,
-          fileName: r['file_name'] as String,
-          url: url,
-        ),
-      );
-    }
-    return docs;
+    return [
+      for (final r in rows)
+        if ((r['file_path'] as String?)?.isNotEmpty ?? false)
+          CampaignDocument(
+            type: r['document_type'] as String,
+            fileName: r['file_name'] as String,
+            filePath: r['file_path'] as String,
+          ),
+    ];
   }
 
   static Future<void> reviewCampaign(

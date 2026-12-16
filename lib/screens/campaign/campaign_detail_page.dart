@@ -10,8 +10,10 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_cover.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/share_campaign_sheet.dart';
 import 'package:itsbisa/widgets/status_chip.dart';
 
 /// Detail kampanye (F04): cerita, perolehan, kabar terbaru, laporan, donatur.
@@ -31,13 +33,15 @@ class _DetailData {
     required this.campaign,
     required this.donors,
     required this.updates,
-    this.report,
+    required this.reports,
+    this.fundSummary,
   });
 
   final Campaign campaign;
   final List<DonorEntry> donors;
   final List<CampaignUpdate> updates;
-  final FundReport? report;
+  final List<FundReport> reports;
+  final CampaignFundSummary? fundSummary;
 }
 
 class _CampaignDetailPageState extends State<CampaignDetailPage>
@@ -46,6 +50,7 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
   List<String> get refreshTables => const [
     'campaigns',
     'campaign_updates',
+    'disbursements',
     'fund_usage_reports',
   ];
 
@@ -62,13 +67,20 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
     final results = await Future.wait<Object?>([
       CampaignService.fetchDonors(id),
       CampaignService.fetchUpdates(id),
-      CampaignService.fetchReport(id),
+      CampaignService.fetchReports(id),
     ]);
+    final reports = results[2] as List<FundReport>;
+    final fundSummary = await CampaignService.fetchFundSummary(
+      id,
+      fallbackCampaign: campaign,
+      fallbackReports: reports,
+    );
     return _DetailData(
       campaign: campaign,
       donors: results[0] as List<DonorEntry>,
       updates: results[1] as List<CampaignUpdate>,
-      report: results[2] as FundReport?,
+      reports: reports,
+      fundSummary: fundSummary,
     );
   }
 
@@ -90,13 +102,33 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
         final data = snap.data;
         final c = data?.campaign ?? widget.campaign;
         return Scaffold(
-          appBar: AppBar(title: const Text('Detail Kampanye')),
+          appBar: AppBar(
+            title: const Text('Detail Kampanye'),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.share_outlined),
+                tooltip: 'Bagikan kampanye',
+                onPressed: () => ShareCampaignSheet.show(context, c),
+              ),
+            ],
+          ),
           body: RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
-                CampaignCover(url: c.coverImageUrl, height: 200),
+                if ((c.coverImageUrl ?? '').trim().isNotEmpty)
+                  TappableImagePreview(
+                    borderRadius: BorderRadius.zero,
+                    onTap: () => ImagePreviewDialog.showNetwork(
+                      context,
+                      c.coverImageUrl!,
+                      title: c.title,
+                    ),
+                    child: CampaignCover(url: c.coverImageUrl, height: 200),
+                  )
+                else
+                  CampaignCover(url: c.coverImageUrl, height: 200),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: _Header(campaign: c),
@@ -137,7 +169,17 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
                     title: 'Cerita',
                     child: Text(c.story, style: const TextStyle(height: 1.5)),
                   ),
-                  if (data.report != null) _ReportSection(report: data.report!),
+                  if (data.reports.isNotEmpty ||
+                      const [
+                        CampaignStatus.completed,
+                        CampaignStatus.disbursed,
+                        CampaignStatus.reported,
+                      ].contains(c.status))
+                    _FundAllocationSection(
+                      campaign: c,
+                      summary: data.fundSummary,
+                      reports: data.reports,
+                    ),
                   if (data.updates.isNotEmpty)
                     _UpdatesSection(updates: data.updates),
                   _DonorsSection(donors: data.donors, total: c.donorCount),
@@ -243,9 +285,11 @@ class _Header extends StatelessWidget {
           children: [
             Text('${c.donorCount} donatur'),
             Text(
-              c.isActive
+              c.acceptsDonation
                   ? 'Sisa ${c.daysLeft} hari'
-                  : 'Berakhir ${formatDate(c.deadline)}',
+                  : (c.isTargetReached
+                        ? 'Target tercapai'
+                        : 'Berakhir ${formatDate(c.deadline)}'),
             ),
           ],
         ),
@@ -279,49 +323,238 @@ class _Section extends StatelessWidget {
   }
 }
 
-class _ReportSection extends StatelessWidget {
-  const _ReportSection({required this.report});
+class _FundAllocationSection extends StatelessWidget {
+  const _FundAllocationSection({
+    required this.campaign,
+    required this.summary,
+    required this.reports,
+  });
 
-  final FundReport report;
+  final Campaign campaign;
+  final CampaignFundSummary? summary;
+  final List<FundReport> reports;
 
   @override
   Widget build(BuildContext context) {
+    final collectedAmount = summary?.collectedAmount ?? campaign.collectedAmount;
+    final isDisbursed =
+        summary?.isDisbursed ??
+        (campaign.status == CampaignStatus.disbursed ||
+            campaign.status == CampaignStatus.reported ||
+            reports.isNotEmpty);
+    final disbursedAmount =
+        summary?.disbursedAmount ?? (isDisbursed ? collectedAmount : 0);
+    final disbursedAt = summary?.disbursedAt;
+    final totalReported =
+        summary?.totalReported ??
+        reports.fold<int>(0, (sum, r) => sum + r.totalUsed);
+    final remainingUnreported =
+        summary?.remainingUnreported ??
+        calculateRemainingReportable(
+          disbursedAmount: disbursedAmount,
+          reports: reports,
+        );
+
+    final (statusText, statusTone) = reports.isNotEmpty
+        ? (
+            remainingUnreported <= 0 && isDisbursed
+                ? 'Laporan dipublikasikan · Seluruh dana dilaporkan'
+                : 'Laporan dipublikasikan (${reports.length} laporan)',
+            StatusTone.success,
+          )
+        : isDisbursed
+        ? (
+            disbursedAt != null
+                ? 'Dana telah dicairkan pada ${formatDate(disbursedAt)}'
+                : 'Dana telah dicairkan',
+            StatusTone.info,
+          )
+        : ('Menunggu pencairan dana', StatusTone.warning);
+
     return _Section(
-      title: 'Laporan Penggunaan Dana',
+      title: 'Alokasi & Penggunaan Dana',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Dana digunakan: ${formatRupiah(report.totalUsed)}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(report.description, style: const TextStyle(height: 1.5)),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 90,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: report.evidenceUrls.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, i) => GestureDetector(
-                onTap: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => Dialog(
-                    child: InteractiveViewer(
-                      child: Image.network(report.evidenceUrls[i]),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              border: Border.all(color: AppColors.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StatusChip(label: statusText, tone: statusTone),
+                if (reports.isNotEmpty && isDisbursed && disbursedAt != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Dana dicairkan pada ${formatDate(disbursedAt)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
                     ),
                   ),
+                ],
+                const SizedBox(height: 12),
+                _SummaryRow(
+                  label: 'Dana terkumpul',
+                  value: formatRupiah(collectedAmount),
                 ),
-                child: SizedBox(
-                  width: 90,
-                  child: CampaignCover(
-                    url: report.evidenceUrls[i],
-                    height: 90,
-                    radius: 12,
+                if (isDisbursed)
+                  _SummaryRow(
+                    label: 'Dana dicairkan',
+                    value: formatRupiah(disbursedAmount),
                   ),
+                _SummaryRow(
+                  label: 'Total dana dilaporkan',
+                  value: formatRupiah(totalReported),
+                ),
+                _SummaryRow(
+                  label: 'Sisa dana belum dilaporkan',
+                  value: formatRupiah(remainingUnreported),
+                  valueColor: remainingUnreported > 0
+                      ? AppColors.warning
+                      : (reports.isNotEmpty
+                            ? AppColors.success
+                            : AppColors.textSecondary),
+                  bold: true,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (reports.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                isDisbursed
+                    ? 'Dana telah dicairkan ke penggalang. Laporan penggunaan dana beserta bukti sedang disiapkan oleh penggalang.'
+                    : 'Dana belum dicairkan ke penggalang. Ringkasan dan laporan penggunaan dana akan diperbarui setelah pencairan dan publikasi laporan.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: AppColors.textSecondary,
                 ),
               ),
+            )
+          else
+            for (final report in reports)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  border: Border.all(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          formatDate(report.createdAt),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        Text(
+                          formatRupiah(report.totalUsed),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.navy,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      report.description,
+                      style: const TextStyle(height: 1.5),
+                    ),
+                    if (report.evidenceUrls.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 90,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: report.evidenceUrls.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, i) => TappableImagePreview(
+                            onTap: () => ImagePreviewDialog.showNetwork(
+                              context,
+                              report.evidenceUrls[i],
+                              title: 'Bukti penggunaan dana ${i + 1}',
+                            ),
+                            child: SizedBox(
+                              width: 90,
+                              child: CampaignCover(
+                                url: report.evidenceUrls[i],
+                                height: 90,
+                                radius: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.bold = false,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: bold ? FontWeight.w700 : FontWeight.w600,
+              color: valueColor ?? AppColors.textPrimary,
             ),
           ),
         ],

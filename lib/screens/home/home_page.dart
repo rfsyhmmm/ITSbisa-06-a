@@ -10,7 +10,32 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_card.dart';
 import 'package:itsbisa/widgets/campaign_explore_lists.dart';
+import 'package:itsbisa/widgets/campaign_shortcut_fab.dart';
 import 'package:itsbisa/widgets/section_header.dart';
+
+/// Menentukan nama sapaan pengguna di halaman Home.
+/// Urutan prioritas: `profiles.full_name` -> `userMetadata['full_name']` ->
+/// bagian sebelum `@` dari email -> `fallback`.
+String resolveGreetingName({
+  String? profileFullName,
+  String? metadataFullName,
+  String? email,
+  String fallback = 'Pengguna ITS',
+}) {
+  final fromProfile = profileFullName?.trim() ?? '';
+  if (fromProfile.isNotEmpty) return fromProfile;
+
+  final fromMetadata = metadataFullName?.trim() ?? '';
+  if (fromMetadata.isNotEmpty) return fromMetadata;
+
+  final trimmedEmail = email?.trim() ?? '';
+  if (trimmedEmail.isNotEmpty) {
+    final localPart = trimmedEmail.split('@').first.trim();
+    if (localPart.isNotEmpty) return localPart;
+  }
+
+  return fallback;
+}
 
 /// Home sesuai Figma. Data kampanye dari Supabase (RPC get_campaigns).
 class HomePage extends StatefulWidget {
@@ -38,19 +63,41 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
   bool get activeForRefresh => widget.active;
 
   @override
+  List<String> get refreshTables => const [
+    'campaigns',
+    'campaign_goods_needs',
+    'profiles',
+  ];
+
+  @override
   Future<void> refreshVisibleData() => _refresh();
 
+  String? _cachedDisplayName;
   late Future<_HomeData> _future = _load();
 
+  Future<String?> _fetchProfileName() async {
+    try {
+      final profile = await CampaignService.fetchMyProfile();
+      final trimmed = profile.fullName?.trim() ?? '';
+      return trimmed.isEmpty ? null : trimmed;
+    } catch (_) {
+      return _cachedDisplayName;
+    }
+  }
+
   Future<_HomeData> _load() async {
-    final (urgent, activeMoney, activeGoods) = await (
+    final (urgent, activeMoney, activeGoods, displayName) = await (
       CampaignService.fetchExploreCampaigns(urgentOnly: true, limit: 10),
       CampaignService.fetchCampaigns(limit: 3),
       CampaignService.fetchGoodsCampaigns(
         statuses: const [CampaignStatus.active],
         limit: 2,
       ),
+      _fetchProfileName(),
     ).wait;
+    if (displayName != null) {
+      _cachedDisplayName = displayName;
+    }
     final goodsIds = [
       for (final c in urgent)
         if (!c.isMoney) c.id,
@@ -62,6 +109,7 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
       activeMoney: activeMoney,
       activeGoods: activeGoods,
       goodsNeeds: needs,
+      displayName: displayName,
     );
   }
 
@@ -91,8 +139,12 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
-    final name = email.split('@').first;
+    User? user;
+    try {
+      user = Supabase.instance.client.auth.currentUser;
+    } catch (_) {
+      user = null;
+    }
     final onOpenDonasiTab = widget.onOpenDonasiTab;
 
     return SafeArea(
@@ -102,6 +154,11 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
           future: _future,
           builder: (context, snap) {
             final data = snap.data;
+            final name = resolveGreetingName(
+              profileFullName: data?.displayName ?? _cachedDisplayName,
+              metadataFullName: user?.userMetadata?['full_name']?.toString(),
+              email: user?.email,
+            );
             final urgent = data?.urgent ?? const <Campaign>[];
             final activeMoney = data?.activeMoney ?? const <Campaign>[];
             final activeGoods = data?.activeGoods ?? const <Campaign>[];
@@ -252,7 +309,9 @@ class _HomePageState extends State<HomePage> with RefreshVisiblePage<HomePage> {
                     ],
                   ],
                 ],
-                const SizedBox(height: 24),
+                // Sisakan ruang agar item terakhir tidak tertutup tombol
+                // shortcut Ajukan Kampanye (MainShell).
+                const SizedBox(height: CampaignShortcutFab.bottomClearance),
               ],
             );
           },
@@ -268,12 +327,14 @@ class _HomeData {
     required this.activeMoney,
     required this.activeGoods,
     required this.goodsNeeds,
+    this.displayName,
   });
 
   final List<Campaign> urgent;
   final List<Campaign> activeMoney;
   final List<Campaign> activeGoods;
   final Map<String, GoodsNeed> goodsNeeds;
+  final String? displayName;
 }
 
 class _HorizontalCampaigns extends StatelessWidget {
@@ -293,10 +354,9 @@ class _HorizontalCampaigns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const height = 350.0;
     if (loading && campaigns.isEmpty) {
       return const SizedBox(
-        height: height,
+        height: 220,
         child: Center(child: CircularProgressIndicator()),
       );
     }
@@ -311,25 +371,32 @@ class _HorizontalCampaigns extends StatelessWidget {
         ),
       );
     }
-    return SizedBox(
-      height: height,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: campaigns.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final c = campaigns[i];
-          return CampaignCard(
-            campaign: c,
-            width: 190,
-            goodsSummary: goodsNeeds[c.id],
-            onTap: () => onOpen(c),
-            onDonate: (c.isMoney ? c.acceptsDonation : c.isActive)
-                ? () => onOpen(c, donate: true)
-                : null,
-          );
-        },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      clipBehavior: Clip.none,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < campaigns.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              CampaignCard(
+                campaign: campaigns[i],
+                width: 204,
+                fillHeight: true,
+                goodsSummary: goodsNeeds[campaigns[i].id],
+                onTap: () => onOpen(campaigns[i]),
+                onDonate:
+                    (campaigns[i].isMoney
+                        ? campaigns[i].acceptsDonation
+                        : campaigns[i].isActive)
+                    ? () => onOpen(campaigns[i], donate: true)
+                    : null,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
