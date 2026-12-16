@@ -11,6 +11,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/utils/parse.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/payout_sheet.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
@@ -58,6 +59,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   bool _autosaveReady = false;
   bool _submitted = false;
   bool _navigating = false;
+  final DateTime _formStartedAt = DateTime.now();
 
   bool get _isGoods => ModalRoute.of(context)?.settings.arguments == 'goods';
 
@@ -122,11 +124,21 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
   /// Simpan diam-diam; kegagalan tidak boleh mengganggu pengisian form.
   Future<void> _saveDraft() async {
     _saveTimer?.cancel();
-    if (!_autosaveReady || !_hasContent) return;
+    if (!mounted || !_autosaveReady || !_hasContent) return;
     final type = _type;
+    if (!CampaignService.shouldSaveDraft(
+      type: type,
+      formStartedAt: _formStartedAt,
+    )) {
+      return;
+    }
     final payload = _payload();
     try {
-      await CampaignService.saveFormDraft(type, payload);
+      await CampaignService.saveFormDraft(
+        type,
+        payload,
+        formStartedAt: _formStartedAt,
+      );
     } catch (_) {}
   }
 
@@ -299,6 +311,7 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       consent: _isSelf ? null : _consent,
       campaignType: _isGoods ? 'goods' : 'money',
     );
+    _saveTimer?.cancel();
     setState(() => _navigating = true);
     try {
       await Navigator.pushNamed(
@@ -334,7 +347,13 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
 
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) _saveDraft();
+        if (didPop &&
+            CampaignService.shouldSaveDraft(
+              type: _type,
+              formStartedAt: _formStartedAt,
+            )) {
+          _saveDraft();
+        }
       },
       child: Form(
       key: _formKey,
@@ -573,11 +592,19 @@ class _CoverTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Stack(
         children: [
-          Image.memory(
-            file!.bytes,
-            height: 150,
-            width: double.infinity,
-            fit: BoxFit.cover,
+          TappableImagePreview(
+            borderRadius: BorderRadius.zero,
+            onTap: () => ImagePreviewDialog.showMemory(
+              context,
+              file!.bytes,
+              title: 'Pratinjau foto sampul',
+            ),
+            child: Image.memory(
+              file!.bytes,
+              height: 150,
+              width: double.infinity,
+              fit: BoxFit.cover,
+            ),
           ),
           Positioned(
             top: 6,

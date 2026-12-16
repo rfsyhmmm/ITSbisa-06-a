@@ -37,6 +37,21 @@ class _DonationDetailPageState extends State<DonationDetailPage>
 
   bool _recovering = false;
   bool _cancelling = false;
+  late String _displayName = DonationService.currentUserDisplayNameSync();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisplayName();
+  }
+
+  Future<void> _loadDisplayName() async {
+    final name = await DonationService.fetchMyDisplayName();
+    if (!mounted) return;
+    if (name != _displayName) {
+      setState(() => _displayName = name);
+    }
+  }
 
   Future<void> _recoverCheckout(Donation d) async {
     if (_recovering || _cancelling) return;
@@ -122,8 +137,11 @@ class _DonationDetailPageState extends State<DonationDetailPage>
 
   Future<void> _readDonation() async {
     if (!mounted) return;
-    setState(() => _future = DonationService.fetchDonation(widget.donationId));
-    await _future;
+    final future = DonationService.fetchDonation(widget.donationId);
+    setState(() => _future = future);
+    final nameFuture = _loadDisplayName();
+    await future;
+    await nameFuture;
   }
 
   Future<void> _resume(Donation d) async {
@@ -170,7 +188,7 @@ class _DonationDetailPageState extends State<DonationDetailPage>
             ],
           );
         }
-        final name = d.isAnonymous ? 'Anonim' : 'Nama akun Anda';
+        final name = d.isAnonymous ? 'Anonim' : _displayName;
         return ItsPage(
           title: 'Detail Donasi Dana',
           onRefresh: _refresh,

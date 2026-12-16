@@ -35,6 +35,35 @@ export const snapBaseUrl = () =>
 export const coreApiBaseUrl = () =>
   isProduction() ? "https://api.midtrans.com" : "https://api.sandbox.midtrans.com";
 
+export const DEFAULT_MIDTRANS_FINISH_URL = "itsbisa://payment-finish";
+
+export function isAllowedFinishUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 500) return false;
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (url.protocol === "itsbisa:" || url.protocol === "https:") return true;
+  if (
+    url.protocol === "http:" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function midtransFinishUrl(requested?: unknown): string {
+  if (isAllowedFinishUrl(requested)) return requested.trim();
+  const envVal = Deno.env.get("MIDTRANS_FINISH_URL");
+  if (isAllowedFinishUrl(envVal)) return envVal.trim();
+  return DEFAULT_MIDTRANS_FINISH_URL;
+}
+
 export const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",

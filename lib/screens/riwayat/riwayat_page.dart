@@ -25,16 +25,23 @@ class _RiwayatPageState extends State<RiwayatPage>
   bool get activeForRefresh => widget.active;
 
   @override
-  List<String> get refreshTables => const ['donations', 'campaigns'];
+  List<String> get refreshTables => const [
+    'donations',
+    'campaigns',
+    'goods_donations',
+    'goods_handovers',
+  ];
 
   @override
   Future<void> refreshVisibleData() => _refresh();
 
   late Future<List<Donation>> _future = DonationService.fetchMyDonations();
+  int _goodsRefreshSignal = 0;
 
   Future<void> _refresh() async {
     setState(() {
       _future = DonationService.fetchMyDonations();
+      _goodsRefreshSignal++;
     });
     await _future;
   }
@@ -115,7 +122,10 @@ class _RiwayatPageState extends State<RiwayatPage>
             );
           },
         ),
-        const GoodsOffersHistory(),
+        GoodsOffersHistory(
+          active: widget.active,
+          refreshSignal: _goodsRefreshSignal,
+        ),
       ],
     );
   }

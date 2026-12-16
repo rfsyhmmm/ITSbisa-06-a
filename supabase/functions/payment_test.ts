@@ -1,5 +1,10 @@
-// Run: deno test --allow-env supabase/functions/payment_test.ts
+// Run: deno test --allow-env --allow-read supabase/functions/payment_test.ts
 // All HTTP is mocked; --allow-net is deliberately omitted.
+import {
+  DEFAULT_MIDTRANS_FINISH_URL,
+  isAllowedFinishUrl,
+  midtransFinishUrl,
+} from "./_shared/env.ts";
 const handlers: ((req: Request) => Promise<Response>)[] = [];
 const originalServe = Deno.serve;
 Deno.serve = ((handler: (req: Request) => Promise<Response>) => {
@@ -376,4 +381,100 @@ Deno.test("sync-donation-status: expired pending donation absent on Midtrans (40
       "Must call /rpc/cancel_pending_donation_local for expired pending donation absent on Midtrans",
     );
   } finally { globalThis.fetch = originalFetch; }
+});
+
+Deno.test("env: DEFAULT_MIDTRANS_FINISH_URL uses itsbisa deep-link scheme", () => {
+  assert(
+    DEFAULT_MIDTRANS_FINISH_URL === "itsbisa://payment-finish",
+    `Expected DEFAULT_MIDTRANS_FINISH_URL to be "itsbisa://payment-finish", got ${DEFAULT_MIDTRANS_FINISH_URL}`,
+  );
+});
+
+Deno.test("env: isAllowedFinishUrl validates allowed and rejected values", () => {
+  const allowed = [
+    "itsbisa://payment-finish",
+    "https://itsbisa.pages.dev/",
+    "http://localhost:4754/",
+    "http://127.0.0.1:8080/",
+  ];
+  for (const url of allowed) {
+    assert(isAllowedFinishUrl(url), `Expected finish URL to be allowed: ${url}`);
+  }
+
+  const rejected: unknown[] = [
+    "http://example.com/",
+    "javascript:alert(1)",
+    "data:text/html,x",
+    "",
+    "   ",
+    `https://itsbisa.pages.dev/${"a".repeat(500)}`,
+    null,
+    undefined,
+    123,
+    true,
+    {},
+    ["https://itsbisa.pages.dev/"],
+  ];
+  for (const value of rejected) {
+    assert(!isAllowedFinishUrl(value), `Expected finish URL to be rejected: ${String(value)}`);
+  }
+});
+
+Deno.test("env: midtransFinishUrl prefers valid request, falls back to env, then default", () => {
+  const previous = Deno.env.get("MIDTRANS_FINISH_URL");
+  try {
+    Deno.env.set("MIDTRANS_FINISH_URL", "https://itsbisa.pages.dev/");
+
+    assert(
+      midtransFinishUrl("http://localhost:4754/") === "http://localhost:4754/",
+      "Must return valid requested finish URL",
+    );
+    assert(
+      midtransFinishUrl("  itsbisa://payment-finish  ") === "itsbisa://payment-finish",
+      "Must trim valid requested finish URL",
+    );
+    assert(
+      midtransFinishUrl("http://example.com/") === "https://itsbisa.pages.dev/",
+      "Must fall back to MIDTRANS_FINISH_URL when requested URL is invalid",
+    );
+    assert(
+      midtransFinishUrl(undefined) === "https://itsbisa.pages.dev/",
+      "Must fall back to MIDTRANS_FINISH_URL when requested URL is omitted",
+    );
+
+    Deno.env.set("MIDTRANS_FINISH_URL", "http://example.com/");
+    assert(
+      midtransFinishUrl(undefined) === DEFAULT_MIDTRANS_FINISH_URL,
+      "Must fall back to DEFAULT_MIDTRANS_FINISH_URL when env URL is invalid",
+    );
+    assert(
+      midtransFinishUrl("javascript:alert(1)") === DEFAULT_MIDTRANS_FINISH_URL,
+      "Must fall back to DEFAULT_MIDTRANS_FINISH_URL when both request and env are invalid",
+    );
+
+    Deno.env.delete("MIDTRANS_FINISH_URL");
+    assert(
+      midtransFinishUrl(undefined) === DEFAULT_MIDTRANS_FINISH_URL,
+      "Must fall back to DEFAULT_MIDTRANS_FINISH_URL when env is unset",
+    );
+    assert(
+      midtransFinishUrl("http://127.0.0.1:8080/") === "http://127.0.0.1:8080/",
+      "Must still return valid requested finish URL when env is unset",
+    );
+  } finally {
+    if (previous === undefined) {
+      Deno.env.delete("MIDTRANS_FINISH_URL");
+    } else {
+      Deno.env.set("MIDTRANS_FINISH_URL", previous);
+    }
+  }
+});
+
+Deno.test("create-donation: passes finish/error/unfinish callbacks via midtransFinishUrl(body.finish_url)", async () => {
+  const source = await Deno.readTextFile(new URL("./create-donation/index.ts", import.meta.url));
+  assert(
+    /const\s+finishUrl\s*=\s*midtransFinishUrl\(\s*body\.finish_url\s*\)/.test(source) &&
+      /callbacks:\s*\{\s*finish:\s*finishUrl,\s*error:\s*finishUrl,\s*unfinish:\s*finishUrl\s*\}/.test(source),
+    "create-donation/index.ts must pass finish, error, and unfinish callbacks via midtransFinishUrl(body.finish_url)",
+  );
 });

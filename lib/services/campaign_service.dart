@@ -84,6 +84,57 @@ class CampaignService {
     return id;
   }
 
+  static final Map<String, DateTime> _lastSubmittedAt = {};
+
+  static bool wasSubmittedSince(String type, DateTime since) {
+    final at = _lastSubmittedAt[type];
+    return at != null && !at.isBefore(since);
+  }
+
+  static void markCampaignSubmitted(String type, {DateTime? at}) {
+    _lastSubmittedAt[type] = at ?? DateTime.now();
+  }
+
+  static void resetSubmittedTrackingForTest() => _lastSubmittedAt.clear();
+
+  static bool shouldSaveDraft({
+    required String type,
+    required DateTime formStartedAt,
+  }) => !wasSubmittedSince(type, formStartedAt);
+
+  static Future<String?> _fetchRawCampaignStatus(String id) async {
+    final row = await _db
+        .from('campaigns')
+        .select('status')
+        .eq('id', id)
+        .maybeSingle();
+    return row?['status'] as String?;
+  }
+
+  static Future<void> _deleteFormDraftBestEffort(String type) async {
+    try {
+      await deleteFormDraft(type);
+      return;
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    try {
+      await deleteFormDraft(type);
+    } catch (_) {}
+  }
+
+  static Future<String?> _verifySubmittedOnServer(String id) async {
+    try {
+      final status = await _fetchRawCampaignStatus(id);
+      if (status != null && status != CampaignStatus.draft) return status;
+    } catch (_) {}
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    try {
+      return await _fetchRawCampaignStatus(id);
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ------------------------------------------------------------------ daftar
   static Future<List<CampaignCategory>> fetchCategories() async {
     final rows = await _db
@@ -439,6 +490,46 @@ class CampaignService {
     return row == null ? null : CampaignReview.fromMap(row);
   }
 
+  /// Rincian penerima & dokumen pengajuan untuk pemilik kampanye (Butir #8).
+  static Future<CampaignSubmissionDetails> fetchSubmissionDetails(
+    String campaignId,
+  ) async {
+    final (beneficiaryRow, docRows) = await (
+      _db
+          .from('campaign_beneficiaries')
+          .select()
+          .eq('campaign_id', campaignId)
+          .maybeSingle(),
+      _db
+          .from('campaign_documents')
+          .select('document_type, file_name, file_path')
+          .eq('campaign_id', campaignId)
+          .order('created_at'),
+    ).wait;
+
+    final beneficiary = beneficiaryRow == null
+        ? null
+        : CampaignBeneficiaryInfo.fromMap(beneficiaryRow);
+
+    final documents = <CampaignDocumentItem>[];
+    for (final r in docRows) {
+      final path = r['file_path'] as String?;
+      if (path == null || path.isEmpty) continue;
+      documents.add(
+        CampaignDocumentItem(
+          type: (r['document_type'] ?? '') as String,
+          fileName: (r['file_name'] ?? '') as String,
+          filePath: path,
+        ),
+      );
+    }
+
+    return CampaignSubmissionDetails(
+      beneficiary: beneficiary,
+      documents: documents,
+    );
+  }
+
   // ------------------------------------------------------------------ profil & rekening
   static Future<PayoutInfo> fetchMyProfile() async {
     final row = await _db
@@ -502,7 +593,11 @@ class CampaignService {
     }
     final previous = await fetchCampaign(d.id);
     if (previous != null) {
-      if (previous.status != CampaignStatus.draft) return previous.id;
+      if (previous.status != CampaignStatus.draft) {
+        markCampaignSubmitted(d.campaignType);
+        await _deleteFormDraftBestEffort(d.campaignType);
+        return previous.id;
+      }
       throw const ItsbisaException(
         'Draf tersimpan. Batalkan draf di Kampanye Saya sebelum mengajukan ulang.',
       );
@@ -576,23 +671,32 @@ class CampaignService {
 
       submitStarted = true;
       await _db.rpc('submit_campaign', params: {'p_campaign_id': campaignId});
-      // Pengajuan terkirim: draf isian tidak diperlukan lagi.
-      try {
-        await deleteFormDraft(d.campaignType);
-      } catch (_) {}
+      // Pengajuan terkirim: tandai terlebih dahulu lalu hapus draf isian agar tidak tersimpan ulang.
+      markCampaignSubmitted(d.campaignType);
+      await _deleteFormDraftBestEffort(d.campaignType);
       return campaignId;
     } catch (_) {
       // A lost response may mean the server committed successfully. Keep files
       // until the state is known; never destroy a submitted campaign's evidence.
       if (submitStarted) {
-        final saved = await fetchCampaign(d.id);
-        if (saved != null && saved.status != CampaignStatus.draft) {
-          return saved.id;
+        final serverStatus = await _verifySubmittedOnServer(d.id);
+        if (serverStatus != null && serverStatus != CampaignStatus.draft) {
+          markCampaignSubmitted(d.campaignType);
+          await _deleteFormDraftBestEffort(d.campaignType);
+          return d.id;
         }
         rethrow;
       }
       // Insert itself may have committed before its response was lost.
       campaignId ??= d.id;
+      try {
+        final existingStatus = await _fetchRawCampaignStatus(campaignId);
+        if (existingStatus != null && existingStatus != CampaignStatus.draft) {
+          markCampaignSubmitted(d.campaignType);
+          await _deleteFormDraftBestEffort(d.campaignType);
+          return campaignId;
+        }
+      } catch (_) {}
       // Delete only drafts, and verify deletion before removing their objects.
       try {
         await _db
@@ -636,8 +740,13 @@ class CampaignService {
 
   static Future<void> saveFormDraft(
     String type,
-    Map<String, dynamic> payload,
-  ) async {
+    Map<String, dynamic> payload, {
+    DateTime? formStartedAt,
+  }) async {
+    if (formStartedAt != null &&
+        !shouldSaveDraft(type: type, formStartedAt: formStartedAt)) {
+      return;
+    }
     await _db.from('campaign_drafts').upsert({
       'owner_id': _uid,
       'campaign_type': type,
@@ -703,6 +812,10 @@ class CampaignService {
       params: {'p_campaign_id': campaignId},
     );
   }
+
+  /// Signed URL bukti transfer pencairan di bucket privat (Butir #10).
+  static Future<String> fetchDisbursementProofUrl(String path) =>
+      StorageService.signedUrl(Buckets.transferProofs, path);
 
   // ------------------------------------------------------------------ laporan (F12)
   static Future<void> submitReport({

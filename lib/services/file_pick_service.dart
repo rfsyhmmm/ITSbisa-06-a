@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/widgets.dart';
+import 'package:itsbisa/services/file_pick_web_options_stub.dart'
+    if (dart.library.js_interop) 'package:itsbisa/services/file_pick_web_options_web.dart';
 
 /// Berkas yang sudah dipilih dan siap diunggah.
 class PickedFile {
@@ -44,6 +47,10 @@ class FilePickService {
     List<String> extensions, {
     int maxSize = maxBytes,
   }) async {
+    // Lepas fokus kolom teks aktif agar event blur/focus DOM di Chrome
+    // tidak memicu pembatalan prematur saat dialog berkas dibuka.
+    FocusManager.instance.primaryFocus?.unfocus();
+
     // file_picker v13: FilePicker.pickFile(). Untuk v8-v12 ganti dengan:
     //   final result = await FilePicker.platform.pickFiles(type: FileType.custom,
     //       allowedExtensions: extensions, withData: true);
@@ -51,6 +58,7 @@ class FilePickService {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: extensions,
+      webOptions: buildFilePickerWebOptions(),
     );
     if (file == null) return null;
 

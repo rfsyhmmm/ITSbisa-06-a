@@ -4,16 +4,17 @@ import 'package:itsbisa/services/campaign_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:itsbisa/models/campaign.dart';
 import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/screens/barang/goods_owner_pages.dart';
 import 'package:itsbisa/services/admin_service.dart';
+import 'package:itsbisa/services/storage_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
+import 'package:itsbisa/widgets/private_file_viewer.dart';
 
 /// Figma S04.03 "Tinjau Kampanye" + S04.04 pratinjau dokumen privat (F06).
 class AdminReviewPage extends StatefulWidget {
@@ -32,6 +33,8 @@ class _AdminReviewPageState extends State<AdminReviewPage>
     'campaigns',
     'campaign_beneficiaries',
     'campaign_documents',
+    'campaign_goods_needs',
+    'campaign_reviews',
   ];
 
   @override
@@ -93,11 +96,20 @@ class _AdminReviewPageState extends State<AdminReviewPage>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                trailing: const Icon(Icons.open_in_new),
-                // Signed URL berlaku 1 jam; dibuka di browser/viewer perangkat.
-                onTap: () => launchUrl(
-                  Uri.parse(d.url),
-                  mode: LaunchMode.externalApplication,
+                trailing: Icon(
+                  d.fileName.toLowerCase().endsWith('.pdf')
+                      ? Icons.open_in_new
+                      : Icons.visibility_outlined,
+                ),
+                // Diunduh langsung via JWT (tanpa signed URL permanen).
+                onTap: () => PrivateFileViewer.show(
+                  context,
+                  bucket: Buckets.documents,
+                  filePath: d.filePath,
+                  fileName: d.fileName,
+                  title: d.type == 'consent'
+                      ? 'Surat persetujuan penerima'
+                      : 'Dokumen pendukung',
                 ),
               ),
           ],

@@ -7,6 +7,7 @@ import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
 
@@ -109,8 +110,12 @@ class _FundReportPreviewPageState extends State<FundReportPreviewPage> {
                 scrollDirection: Axis.horizontal,
                 itemCount: d.evidence.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (_, i) => ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                itemBuilder: (context, i) => TappableImagePreview(
+                  onTap: () => ImagePreviewDialog.showMemory(
+                    context,
+                    d.evidence[i].bytes,
+                    title: 'Bukti penggunaan dana ${i + 1}',
+                  ),
                   child: Image.memory(
                     d.evidence[i].bytes,
                     width: 88,

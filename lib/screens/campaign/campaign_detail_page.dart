@@ -10,6 +10,7 @@ import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
 import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_cover.dart';
+import 'package:itsbisa/widgets/image_preview_dialog.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
 import 'package:itsbisa/widgets/share_campaign_sheet.dart';
@@ -116,7 +117,18 @@ class _CampaignDetailPageState extends State<CampaignDetailPage>
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
-                CampaignCover(url: c.coverImageUrl, height: 200),
+                if ((c.coverImageUrl ?? '').trim().isNotEmpty)
+                  TappableImagePreview(
+                    borderRadius: BorderRadius.zero,
+                    onTap: () => ImagePreviewDialog.showNetwork(
+                      context,
+                      c.coverImageUrl!,
+                      title: c.title,
+                    ),
+                    child: CampaignCover(url: c.coverImageUrl, height: 200),
+                  )
+                else
+                  CampaignCover(url: c.coverImageUrl, height: 200),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: _Header(campaign: c),
@@ -480,14 +492,11 @@ class _FundAllocationSection extends StatelessWidget {
                           scrollDirection: Axis.horizontal,
                           itemCount: report.evidenceUrls.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (context, i) => GestureDetector(
-                            onTap: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => Dialog(
-                                child: InteractiveViewer(
-                                  child: Image.network(report.evidenceUrls[i]),
-                                ),
-                              ),
+                          itemBuilder: (context, i) => TappableImagePreview(
+                            onTap: () => ImagePreviewDialog.showNetwork(
+                              context,
+                              report.evidenceUrls[i],
+                              title: 'Bukti penggunaan dana ${i + 1}',
                             ),
                             child: SizedBox(
                               width: 90,

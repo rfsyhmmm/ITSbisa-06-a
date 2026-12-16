@@ -107,6 +107,7 @@ Deno.serve(async (req) => {
         }
         donation = adminDonation;
       }
+      if (!donation) return json({ error: "Donasi tidak ditemukan" }, 404);
 
       if (donation.status !== "pending") {
         return json({ error: "Hanya pembayaran tertunda yang dapat dibatalkan" }, 409);

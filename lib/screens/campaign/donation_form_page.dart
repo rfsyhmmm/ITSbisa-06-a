@@ -33,6 +33,25 @@ class _DonationFormPageState extends State<DonationFormPage> {
   bool _pickingAmount = false;
   String? _requestId;
   String? _submittedPayload;
+  late String _displayName = DonationService.currentUserDisplayNameSync(
+    fallback: 'Nama akun saya',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDisplayName();
+  }
+
+  Future<void> _loadDisplayName() async {
+    final name = await DonationService.fetchMyDisplayName(
+      fallback: 'Nama akun saya',
+    );
+    if (!mounted) return;
+    if (name != _displayName) {
+      setState(() => _displayName = name);
+    }
+  }
 
   @override
   void dispose() {
@@ -170,9 +189,13 @@ class _DonationFormPageState extends State<DonationFormPage> {
             const FieldLabel('Tampilkan nama'),
             DropdownButtonFormField<bool>(
               initialValue: _anonymous,
-              items: const [
-                DropdownMenuItem(value: false, child: Text('Nama akun saya')),
-                DropdownMenuItem(value: true, child: Text('Anonim')),
+              isExpanded: true,
+              items: [
+                DropdownMenuItem(
+                  value: false,
+                  child: Text(_displayName, overflow: TextOverflow.ellipsis),
+                ),
+                const DropdownMenuItem(value: true, child: Text('Anonim')),
               ],
               onChanged: _loading || _requestId != null
                   ? null
