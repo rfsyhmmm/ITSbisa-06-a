@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/routes/main_tab_navigation.dart';
 import 'package:itsbisa/screens/donasi/donasi_page.dart';
 import 'package:itsbisa/screens/home/home_page.dart';
 import 'package:itsbisa/screens/profil/profil_page.dart';
@@ -19,15 +20,35 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
   String _donasiQuery = '';
-
-  /// Menu shortcut "Ajukan Kampanye" (F05) di Home sedang terbuka.
   bool _shortcutOpen = false;
+  ValueNotifier<int?>? _tabRequest;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final request = MainTabNavigation.of(context);
+    if (_tabRequest == request) return;
+    _tabRequest?.removeListener(_selectRequestedTab);
+    _tabRequest = request;
+    _tabRequest?.addListener(_selectRequestedTab);
+  }
+
+  @override
+  void dispose() {
+    _tabRequest?.removeListener(_selectRequestedTab);
+    super.dispose();
+  }
 
   // Pindah tab selalu menutup menu shortcut.
   void _openTab(int index) => setState(() {
     _index = index;
     _shortcutOpen = false;
   });
+
+  void _selectRequestedTab() {
+    final index = _tabRequest?.value;
+    if (index != null) _openTab(index);
+  }
 
   void _searchFromHome(String query) => setState(() {
     _donasiQuery = query;

@@ -9,11 +9,13 @@ class CampaignCover extends StatelessWidget {
     required this.url,
     this.height = 100,
     this.radius = 0,
+    this.showPlaceholderIcon = true,
   });
 
   final String? url;
   final double height;
   final double radius;
+  final bool showPlaceholderIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -21,11 +23,13 @@ class CampaignCover extends StatelessWidget {
       height: height,
       width: double.infinity,
       color: AppColors.primaryLight,
-      child: Icon(
-        Icons.volunteer_activism,
-        size: height * 0.4,
-        color: AppColors.primary,
-      ),
+      child: showPlaceholderIcon
+          ? Icon(
+              Icons.volunteer_activism,
+              size: height * 0.4,
+              color: AppColors.primary,
+            )
+          : null,
     );
     final image = (url == null || url!.isEmpty)
         ? placeholder

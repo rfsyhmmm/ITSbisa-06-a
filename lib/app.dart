@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/routes/main_tab_navigation.dart';
 import 'package:itsbisa/screens/not_found_page.dart';
 import 'package:itsbisa/theme/app_theme.dart';
 
@@ -16,6 +17,7 @@ class MyApp extends StatelessWidget {
       navigatorObservers: [dataRouteObserver],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (_, child) => MainTabNavigation(child: child!),
       initialRoute: AppRoutes.splash,
       routes: AppRoutes.routes,
       onGenerateRoute: AppRoutes.onGenerateRoute,

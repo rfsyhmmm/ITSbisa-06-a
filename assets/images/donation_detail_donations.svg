@@ -1,0 +1,8 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="box-archive">
+<g id="Icon">
+<path d="M20 10H4C2.89543 10 2 9.10457 2 8V6C2 4.89543 2.89543 4 4 4H20C21.1046 4 22 4.89543 22 6V8C22 9.10457 21.1046 10 20 10Z" fill="#0CC0D9"/>
+<path d="M20 13V17C20 18.6569 18.6569 20 17 20H7C5.34315 20 4 18.6569 4 17V13M9.5 13H14.5M4 10H20C21.1046 10 22 9.10457 22 8V6C22 4.89543 21.1046 4 20 4H4C2.89543 4 2 4.89543 2 6V8C2 9.10457 2.89543 10 4 10Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke="#0CC0D9"/>
+</g>
+</g>
+</svg>

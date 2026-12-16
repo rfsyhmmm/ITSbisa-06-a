@@ -120,12 +120,10 @@ class _MyCampaignsPageState extends State<MyCampaignsPage>
                         d.isGoods ? 'goods' : null,
                       ),
                     ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                      ),
+                    CardButton(
+                      label: 'Hapus Draf',
+                      color: AppColors.danger,
                       onPressed: () => _deleteFormDraft(d),
-                      child: const Text('Hapus Draf'),
                     ),
                   ],
                 ),

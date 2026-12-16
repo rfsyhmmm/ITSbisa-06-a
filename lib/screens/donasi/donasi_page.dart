@@ -10,6 +10,12 @@ import 'package:itsbisa/widgets/async_states.dart';
 import 'package:itsbisa/widgets/campaign_explore_lists.dart';
 import 'package:itsbisa/widgets/its_ui.dart';
 
+typedef _CampaignGroup = ({String? title, List<Campaign> items});
+typedef _ExploreData = ({
+  List<_CampaignGroup> groups,
+  Map<String, GoodsNeed> goodsNeeds,
+});
+
 /// Tab Donasi = Figma S02.02 "Temukan Kampanye" dan S02.03 "Hasil Pencarian" (F03).
 class DonasiPage extends StatefulWidget {
   const DonasiPage({super.key, this.initialQuery = '', this.active = true});
@@ -36,21 +42,27 @@ class _DonasiPageState extends State<DonasiPage>
   String? _categoryId;
   String _typeFilter = 'all';
   String _statusFilter = 'active';
-  late Future<(List<Campaign>, Map<String, GoodsNeed>)> _future = _load();
+  late Future<_ExploreData> _future = _load();
 
-  List<String> get _selectedStatuses => switch (_statusFilter) {
-    'closed' => const [
-      CampaignStatus.completed,
-      CampaignStatus.disbursed,
-      CampaignStatus.reported,
-    ],
+  List<(String?, List<String>)> get _selectedGroups => switch (_statusFilter) {
     'all' => const [
-      CampaignStatus.active,
-      CampaignStatus.completed,
-      CampaignStatus.disbursed,
-      CampaignStatus.reported,
+      ('Aktif', [CampaignStatus.active]),
+      ('Selesai', [CampaignStatus.completed, CampaignStatus.disbursed]),
+      ('Laporan', [CampaignStatus.reported]),
     ],
-    _ => const [CampaignStatus.active],
+    'closed' => const [
+      (
+        null,
+        [
+          CampaignStatus.completed,
+          CampaignStatus.disbursed,
+          CampaignStatus.reported,
+        ],
+      ),
+    ],
+    _ => const [
+      (null, [CampaignStatus.active]),
+    ],
   };
 
   @override
@@ -79,20 +91,32 @@ class _DonasiPageState extends State<DonasiPage>
     super.dispose();
   }
 
-  Future<(List<Campaign>, Map<String, GoodsNeed>)> _load() async {
-    final items = await CampaignService.fetchExploreCampaigns(
-      search: _query,
-      categoryId: _categoryId,
-      campaignType: _typeFilter,
-      statuses: _selectedStatuses,
-      limit: 50,
-    );
+  Future<_ExploreData> _load() async {
+    final search = _query;
+    final categoryId = _categoryId;
+    final campaignType = _typeFilter;
+    final groups = <_CampaignGroup>[];
+    var remaining = 50;
+    for (final (title, statuses) in _selectedGroups) {
+      final items = await CampaignService.fetchExploreCampaigns(
+        search: search,
+        categoryId: categoryId,
+        campaignType: campaignType,
+        statuses: statuses,
+        limit: remaining,
+      );
+      if (items.isEmpty) continue;
+      groups.add((title: title, items: items));
+      remaining -= items.length;
+      if (remaining == 0) break;
+    }
     final goodsIds = [
-      for (final c in items)
-        if (!c.isMoney) c.id,
+      for (final group in groups)
+        for (final c in group.items)
+          if (!c.isMoney) c.id,
     ];
     final needs = await CampaignService.fetchPrimaryGoodsNeeds(goodsIds);
-    return (items, needs);
+    return (groups: groups, goodsNeeds: needs);
   }
 
   Future<void> _reload() async {
@@ -121,6 +145,38 @@ class _DonasiPageState extends State<DonasiPage>
     if (mounted) _reload();
   }
 
+  Widget _buildCampaignGroup(
+    _CampaignGroup group,
+    Map<String, GoodsNeed> goodsNeeds,
+  ) {
+    final money = group.items.where((c) => c.isMoney).toList();
+    final goods = group.items.where((c) => !c.isMoney).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (group.title case final title?) ...[
+          ItsHeadline(title),
+          const SizedBox(height: 12),
+        ],
+        if (money.isNotEmpty) ...[
+          const CampaignListSubheader('Bantuan Dana'),
+          const SizedBox(height: 10),
+          HorizontalMoneyCampaignList(campaigns: money, onOpen: _open),
+          if (goods.isNotEmpty) const SizedBox(height: 20),
+        ],
+        if (goods.isNotEmpty) ...[
+          const CampaignListSubheader('Bantuan Barang'),
+          const SizedBox(height: 10),
+          VerticalGoodsCampaignList(
+            campaigns: goods,
+            goodsNeeds: goodsNeeds,
+            onOpen: _open,
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final searching = _query.isNotEmpty;
@@ -145,16 +201,31 @@ class _DonasiPageState extends State<DonasiPage>
         ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
           children: [
-            _StatusFilterChips(
+            _ExploreFilterGroup(
+              title: 'Status kampanye',
+              segments: const [
+                ButtonSegment(value: 'all', label: Text('Semua')),
+                ButtonSegment(value: 'active', label: Text('Aktif')),
+                ButtonSegment(
+                  value: 'closed',
+                  label: Text('Selesai & Laporan', textAlign: TextAlign.center),
+                ),
+              ],
               value: _statusFilter,
               onChanged: (status) {
                 setState(() => _statusFilter = status);
                 _reload();
               },
             ),
-            const SizedBox(height: 8),
-            _TypeFilterChips(
+            _ExploreFilterGroup(
+              title: 'Jenis bantuan',
+              segments: const [
+                ButtonSegment(value: 'all', label: Text('Semua')),
+                ButtonSegment(value: 'money', label: Text('Dana')),
+                ButtonSegment(value: 'goods', label: Text('Barang')),
+              ],
               value: _typeFilter,
               onChanged: (type) {
                 setState(() => _typeFilter = type);
@@ -176,7 +247,7 @@ class _DonasiPageState extends State<DonasiPage>
             'Hasil untuk “$_query”',
             subtitle: 'Kampanye yang sesuai dengan pencarian Anda.',
           ),
-        FutureBuilder<(List<Campaign>, Map<String, GoodsNeed>)>(
+        FutureBuilder<_ExploreData>(
           future: _future,
           builder: (context, snap) {
             if (snap.connectionState != ConnectionState.done && !snap.hasData) {
@@ -188,34 +259,15 @@ class _DonasiPageState extends State<DonasiPage>
             if (snap.hasError) {
               return ErrorRetry(error: snap.error!, onRetry: _reload);
             }
-            final (items, goodsNeeds) = snap.data!;
-            final money = [
-              for (final c in items)
-                if (c.isMoney) c,
-            ];
-            final goods = [
-              for (final c in items)
-                if (!c.isMoney) c,
-            ];
+            final (:groups, :goodsNeeds) = snap.data!;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (money.isNotEmpty) ...[
-                  const CampaignListSubheader('Bantuan Dana'),
-                  const SizedBox(height: 10),
-                  HorizontalMoneyCampaignList(campaigns: money, onOpen: _open),
-                  if (goods.isNotEmpty) const SizedBox(height: 20),
+                for (var i = 0; i < groups.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 24),
+                  _buildCampaignGroup(groups[i], goodsNeeds),
                 ],
-                if (goods.isNotEmpty) ...[
-                  const CampaignListSubheader('Bantuan Barang'),
-                  const SizedBox(height: 10),
-                  VerticalGoodsCampaignList(
-                    campaigns: goods,
-                    goodsNeeds: goodsNeeds,
-                    onOpen: _open,
-                  ),
-                ],
-                if (searching || items.isEmpty) ...[
+                if (searching || groups.isEmpty) ...[
                   const SizedBox(height: 16),
                   InfoCard(
                     title: 'Belum menemukan yang sesuai?',
@@ -288,58 +340,48 @@ class _CategoryChips extends StatelessWidget {
   }
 }
 
-class _StatusFilterChips extends StatelessWidget {
-  const _StatusFilterChips({required this.value, required this.onChanged});
+class _ExploreFilterGroup extends StatelessWidget {
+  const _ExploreFilterGroup({
+    required this.title,
+    required this.segments,
+    required this.value,
+    required this.onChanged,
+  });
 
+  final String title;
+  final List<ButtonSegment<String>> segments;
   final String value;
   final ValueChanged<String> onChanged;
 
-  static const _options = [
-    ('active', 'Aktif'),
-    ('closed', 'Selesai & Laporan'),
-    ('all', 'Semua'),
-  ];
-
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (key, label) in _options)
-            _ExploreChoiceChip(
-              label: label,
-              selected: value == key,
-              onTap: () => onChanged(key),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TypeFilterChips extends StatelessWidget {
-  const _TypeFilterChips({required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  static const _options = [
-    ('all', 'Semua'),
-    ('money', 'Dana'),
-    ('goods', 'Barang'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
+    final labelStyle = Theme.of(context).textTheme.labelLarge
+        ?.copyWith(fontWeight: FontWeight.w600);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 4,
       children: [
-        for (final (key, label) in _options)
-          _ExploreChoiceChip(
-            label: label,
-            selected: value == key,
-            onTap: () => onChanged(key),
+        Text(title, style: labelStyle?.copyWith(color: AppColors.navy)),
+        SegmentedButton<String>(
+          segments: segments,
+          selected: {value},
+          onSelectionChanged: (selection) => onChanged(selection.single),
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          style: SegmentedButton.styleFrom(
+            backgroundColor: AppColors.surface,
+            foregroundColor: AppColors.textPrimary,
+            selectedBackgroundColor: AppColors.primary,
+            selectedForegroundColor: Colors.white,
+            side: const BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+            textStyle: labelStyle,
           ),
+        ),
       ],
     );
   }

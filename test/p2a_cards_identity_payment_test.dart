@@ -12,6 +12,7 @@ import 'package:itsbisa/screens/home/home_page.dart';
 import 'package:itsbisa/screens/splash/splash_page.dart';
 import 'package:itsbisa/services/donation_service.dart';
 import 'package:itsbisa/widgets/campaign_card.dart';
+import 'package:itsbisa/widgets/campaign_cover.dart';
 import 'package:itsbisa/widgets/campaign_explore_lists.dart';
 
 void main() {
@@ -250,9 +251,34 @@ void main() {
           expect(firstRect.height, greaterThan(0));
           expect(firstRect.height, equals(secondRect.height));
 
-          for (var i = 0; i < 2; i++) {
-            final widget = tester.widget<CampaignCard>(cards.at(i));
-            expect(widget.fillHeight, isTrue);
+          for (var i = 0; i < campaigns.length; i++) {
+            final card = cards.at(i);
+            final campaign = campaigns[i];
+            Finder inCard(Finder matching) =>
+                find.descendant(of: card, matching: matching);
+
+            expect(tester.widget<CampaignCard>(card).fillHeight, isTrue);
+            final cardRect = tester.getRect(card);
+            final coverRect = tester.getRect(
+              inCard(find.byType(CampaignCover)),
+            );
+            final organizerRect = tester.getRect(
+              inCard(find.text(campaign.organizer)),
+            );
+            final titleRect = tester.getRect(inCard(find.text(campaign.title)));
+            final progressRect = tester.getRect(
+              inCard(find.byType(LinearProgressIndicator)),
+            );
+            final buttonRect = tester.getRect(
+              inCard(find.byType(FilledButton)),
+            );
+
+            expect(coverRect.topLeft, cardRect.topLeft);
+            expect(coverRect.right, cardRect.right);
+            expect(coverRect.bottom, lessThan(organizerRect.top));
+            expect(organizerRect.bottom, lessThan(titleRect.top));
+            expect(titleRect.bottom, lessThan(progressRect.top));
+            expect(progressRect.bottom, lessThan(buttonRect.top));
           }
         },
       );

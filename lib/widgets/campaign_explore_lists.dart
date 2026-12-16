@@ -6,14 +6,12 @@ import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/campaign_card.dart';
 
-/// Menentukan rute tujuan saat kartu atau tombol aksi kampanye diketuk.
+/// Kartu dana selalu membuka UC05 sebelum masuk ke formulir donasi.
 String resolveCampaignCardRoute(Campaign c, {bool donate = false}) {
-  if (!c.isMoney) {
-    return donate && c.status == CampaignStatus.reported
-        ? AppRoutes.goodsReport
-        : AppRoutes.campaignDetail;
+  if (!c.isMoney && donate && c.status == CampaignStatus.reported) {
+    return AppRoutes.goodsReport;
   }
-  return donate ? AppRoutes.donationForm : AppRoutes.campaignDetail;
+  return AppRoutes.campaignDetail;
 }
 
 /// Judul sub-bagian untuk daftar Bantuan Dana / Bantuan Barang.
