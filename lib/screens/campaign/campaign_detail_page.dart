@@ -443,6 +443,42 @@ class _CampaignGalleryState extends State<_CampaignGallery> {
         ? _selectedUrl
         : photos.firstOrNull;
 
+    // Kampanye tanpa foto: satu placeholder bergambar ikon, tanpa deretan
+    // kotak thumbnail kosong.
+    if (photos.isEmpty) {
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final height = constraints.maxWidth * 189 / 328;
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              height: height,
+              width: double.infinity,
+              color: AppColors.primaryLight,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 8,
+                children: [
+                  Icon(
+                    Icons.volunteer_activism,
+                    size: height * 0.3,
+                    color: AppColors.primary,
+                  ),
+                  const Text(
+                    'Belum ada foto kampanye',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     return Column(
       spacing: 16,
       children: [

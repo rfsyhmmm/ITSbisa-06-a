@@ -77,11 +77,31 @@ class FilePickService {
     if (bytes.length > maxSize) {
       throw Exception('Ukuran berkas maksimal ${maxSize ~/ (1024 * 1024)} MB');
     }
-    return PickedFile(
-      name: file.name,
-      bytes: bytes,
-      contentType: _mimeOf(file.name),
-    );
+    // Nama berkas bisa menipu: foto HEIC/AVIF dari HP sering bernama .jpg,
+    // lolos upload, tapi tidak bisa ditampilkan. Jenis asli dicek dari isi.
+    final actual = _sniff(bytes);
+    final allowedMimes = extensions.map((e) => _mimeOf('x.$e')).toSet();
+    if (actual == null || !allowedMimes.contains(actual)) {
+      throw Exception(
+        'Isi berkas bukan ${extensions.map((e) => e.toUpperCase()).join(', ')}. '
+        'Simpan ulang gambar sebagai JPG atau PNG, lalu coba lagi.',
+      );
+    }
+    return PickedFile(name: file.name, bytes: bytes, contentType: actual);
+  }
+
+  /// Mengenali jenis berkas dari beberapa byte pertamanya.
+  static String? _sniff(List<int> b) {
+    bool at(int i, List<int> sig) =>
+        b.length >= i + sig.length &&
+        List.generate(sig.length, (k) => b[i + k] == sig[k]).every((x) => x);
+    if (at(0, [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+    if (at(0, [0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+    if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) {
+      return 'image/webp';
+    }
+    if (at(0, [0x25, 0x50, 0x44, 0x46])) return 'application/pdf';
+    return null;
   }
 
   static String _mimeOf(String name) {
