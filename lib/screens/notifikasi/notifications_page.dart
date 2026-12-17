@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/notification_item.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/services/campaign_service.dart';
 import 'package:itsbisa/services/notification_service.dart';
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/utils/formatters.dart';
@@ -10,8 +11,10 @@ import 'package:itsbisa/widgets/refresh_visible_page.dart';
 
 /// F18 Halaman notifikasi (dibuka dari ikon lonceng di Home).
 ///
-/// Fitur: daftar notifikasi terbaru, penanda belum dibaca, tandai semua
-/// dibaca, hapus satu notifikasi (tombol atau geser), dan hapus semua.
+/// Fitur: daftar notifikasi terbaru, penanda belum dibaca, filter
+/// (Semua / Belum dibaca / Dana / Barang), klik notifikasi untuk membuka
+/// halaman terkait, tandai semua dibaca, hapus satu notifikasi (tombol atau
+/// geser), dan hapus semua.
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({
     super.key,
@@ -20,6 +23,7 @@ class NotificationsPage extends StatefulWidget {
     this.onDeleteAll,
     this.onMarkRead,
     this.onMarkAllRead,
+    this.onOpenTarget,
   });
 
   /// Callback opsional untuk pengujian widget tanpa koneksi Supabase.
@@ -28,6 +32,9 @@ class NotificationsPage extends StatefulWidget {
   final Future<void> Function()? onDeleteAll;
   final Future<void> Function(String id)? onMarkRead;
   final Future<void> Function()? onMarkAllRead;
+
+  /// Menggantikan navigasi saat notifikasi diklik (untuk pengujian).
+  final Future<void> Function(NotificationTarget target)? onOpenTarget;
 
   @override
   State<NotificationsPage> createState() => _NotificationsPageState();
@@ -48,6 +55,7 @@ class _NotificationsPageState extends State<NotificationsPage>
   Future<void>? _loadRequest;
   Object? _error;
   bool _busy = false;
+  NotificationFilter _filter = NotificationFilter.all;
 
   @override
   void initState() {
@@ -83,9 +91,59 @@ class _NotificationsPageState extends State<NotificationsPage>
         // Gagal menandai dibaca tidak perlu mengganggu pengguna.
       }
     }
-    if (!mounted) return;
-    if (item.category == NotificationCategory.badge) {
-      Navigator.pushNamed(context, AppRoutes.badges);
+    final target = item.target;
+    if (target == null || !mounted || _busy) return;
+    final opener = widget.onOpenTarget;
+    if (opener != null) {
+      await opener(target);
+      return;
+    }
+    await _navigate(target);
+  }
+
+  /// Membuka halaman sesuai jenis notifikasi.
+  Future<void> _navigate(NotificationTarget target) async {
+    final nav = Navigator.of(context);
+    final ref = target.referenceId ?? '';
+    switch (target.kind) {
+      case NotificationTargetKind.badges:
+        await nav.pushNamed(AppRoutes.badges);
+        return;
+      case NotificationTargetKind.goodsOfferDetail:
+        await nav.pushNamed(AppRoutes.goodsOfferDetail, arguments: ref);
+        return;
+      case NotificationTargetKind.campaignDetail:
+      case NotificationTargetKind.ownerCampaign:
+      case NotificationTargetKind.goodsOfferOwner:
+        break;
+    }
+
+    setState(() => _busy = true);
+    try {
+      var campaignId = ref;
+      if (target.kind == NotificationTargetKind.goodsOfferOwner) {
+        campaignId = await NotificationService.fetchOfferCampaignId(ref) ?? '';
+      }
+      final campaign = campaignId.isEmpty
+          ? null
+          : await CampaignService.fetchCampaign(campaignId);
+      if (!mounted) return;
+      if (campaign == null) {
+        showSnack(context, 'Kampanye tidak ditemukan atau sudah tidak tersedia.');
+        return;
+      }
+      final route = switch (target.kind) {
+        NotificationTargetKind.ownerCampaign =>
+          campaign.isMoney ? AppRoutes.manageCampaign : AppRoutes.goodsManage,
+        NotificationTargetKind.goodsOfferOwner => AppRoutes.goodsManage,
+        _ => AppRoutes.campaignDetail,
+      };
+      setState(() => _busy = false);
+      await nav.pushNamed(route, arguments: campaign);
+    } catch (_) {
+      if (mounted) showSnack(context, 'Gagal membuka halaman. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -198,14 +256,50 @@ class _NotificationsPageState extends State<NotificationsPage>
       body: Column(
         children: [
           if (_busy) const LinearProgressIndicator(minHeight: 2),
+          if (items != null && items.isNotEmpty) _buildFilterBar(items),
           Expanded(child: _buildBody(items)),
         ],
       ),
     );
   }
 
-  Widget _buildBody(List<NotificationItem>? items) {
+  Widget _buildFilterBar(List<NotificationItem> items) {
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+        children: [
+          for (final filter in NotificationFilter.values) ...[
+            ChoiceChip(
+              key: ValueKey('filter-${filter.name}'),
+              label: Text(
+                '${filter.label} (${items.where(filter.matches).length})',
+              ),
+              selected: _filter == filter,
+              showCheckmark: false,
+              selectedColor: AppColors.primary,
+              backgroundColor: AppColors.surface,
+              side: BorderSide(
+                color: _filter == filter ? AppColors.primary : AppColors.border,
+              ),
+              labelStyle: TextStyle(
+                fontSize: 13,
+                color: _filter == filter ? Colors.white : AppColors.textPrimary,
+                fontWeight: _filter == filter ? FontWeight.w600 : null,
+              ),
+              onSelected: (_) => setState(() => _filter = filter),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(List<NotificationItem>? allItems) {
     final error = _error;
+    final items = allItems?.where(_filter.matches).toList();
     if (items == null) {
       if (error != null) return ErrorRetry(error: error, onRetry: _load);
       return const Center(child: CircularProgressIndicator());
@@ -216,11 +310,13 @@ class _NotificationsPageState extends State<NotificationsPage>
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 120),
+          children: [
+            const SizedBox(height: 120),
             EmptyState(
               icon: Icons.notifications_none,
-              message: 'Belum ada notifikasi',
+              message: (allItems?.isEmpty ?? true)
+                  ? 'Belum ada notifikasi'
+                  : 'Tidak ada notifikasi di kategori "${_filter.label}"',
             ),
           ],
         ),
@@ -377,12 +473,27 @@ class NotificationTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      timeAgo(item.createdAt),
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 12,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            timeAgo(item.createdAt),
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        if (item.target != null)
+                          const Text(
+                            'Lihat detail ›',
+                            style: TextStyle(
+                              color: AppColors.primaryDark,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),

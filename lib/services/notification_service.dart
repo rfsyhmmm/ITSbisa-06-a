@@ -73,4 +73,15 @@ class NotificationService {
     final uid = _uid();
     await _db.from('notifications').delete().eq('user_id', uid);
   }
+
+  /// Mencari id kampanye dari sebuah tawaran barang (untuk notifikasi
+  /// `goods_offer` milik pemilik kampanye).
+  static Future<String?> fetchOfferCampaignId(String offerId) async {
+    final row = await _db
+        .from('goods_donations')
+        .select('campaign_id')
+        .eq('id', offerId)
+        .maybeSingle();
+    return row?['campaign_id']?.toString();
+  }
 }

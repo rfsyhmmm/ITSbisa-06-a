@@ -102,4 +102,96 @@ void main() {
     expect(find.text('Belum ada notifikasi'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  group('target navigasi notifikasi', () {
+    NotificationItem n(String type, [String? ref = 'ref-1']) => NotificationItem(
+          id: type,
+          type: type,
+          title: type,
+          message: '',
+          referenceId: ref,
+        );
+
+    test('notifikasi barang membuka tawaran, dana membuka kampanye', () {
+      expect(n('goods_offer').target?.kind,
+          NotificationTargetKind.goodsOfferOwner);
+      expect(n('goods_review').target?.kind,
+          NotificationTargetKind.goodsOfferDetail);
+      expect(n('donation_received').target?.kind,
+          NotificationTargetKind.ownerCampaign);
+      expect(n('payment_success').target?.kind,
+          NotificationTargetKind.campaignDetail);
+      expect(n('campaign_update').target?.referenceId, 'ref-1');
+      expect(n('badge_awarded', null).target?.kind,
+          NotificationTargetKind.badges);
+    });
+
+    test('tanpa reference atau type tak dikenal tidak membuka apa-apa', () {
+      expect(n('donation_received', null).target, isNull);
+      expect(n('jenis_lain').target, isNull);
+    });
+  });
+
+  testWidgets('klik notifikasi membuka target dan menandai dibaca',
+      (tester) async {
+    final opened = <NotificationTarget>[];
+    final marked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationsPage(
+          onLoad: () async => [
+            NotificationItem(
+              id: 'n1',
+              type: 'donation_received',
+              title: 'Donasi masuk',
+              message: 'Kampanye menerima donasi baru.',
+              referenceId: 'camp-1',
+              createdAt: DateTime.now(),
+            ),
+          ],
+          onMarkRead: (id) async => marked.add(id),
+          onOpenTarget: (target) async => opened.add(target),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Lihat detail ›'), findsOneWidget);
+    await tester.tap(find.text('Donasi masuk'));
+    await tester.pumpAndSettle();
+
+    expect(marked, ['n1']);
+    expect(opened.single.kind, NotificationTargetKind.ownerCampaign);
+    expect(opened.single.referenceId, 'camp-1');
+    expect(find.byKey(const ValueKey('unread-dot')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('filter Dana dan Barang', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationsPage(onLoad: () async => sample())),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Semua (2)'), findsOneWidget);
+    expect(find.text('Belum dibaca (1)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('filter-goods')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ada donasi barang baru'), findsOneWidget);
+    expect(find.text('Donasi masuk'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('filter-money')));
+    await tester.pumpAndSettle();
+    expect(find.text('Donasi masuk'), findsOneWidget);
+    expect(find.text('Ada donasi barang baru'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('filter-unread')));
+    await tester.pumpAndSettle();
+    expect(find.text('Donasi masuk'), findsOneWidget);
+    expect(find.text('Ada donasi barang baru'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }
