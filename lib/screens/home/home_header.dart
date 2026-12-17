@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:itsbisa/routes/app_routes.dart';
 import 'package:itsbisa/theme/app_colors.dart';
+import 'package:itsbisa/widgets/notification_bell.dart';
 import 'package:itsbisa/widgets/wave_background.dart';
 
 class HomeBottomWave extends StatelessWidget {
@@ -124,22 +124,7 @@ class HomeHeader extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: 'Notifikasi',
-                        constraints: const BoxConstraints.tightFor(
-                          width: 36,
-                          height: 40,
-                        ),
-                        style: IconButton.styleFrom(
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        padding: const EdgeInsets.only(left: 12),
-                        icon: SvgPicture.asset('assets/images/home_bell.svg'),
-                        onPressed: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.notifications,
-                        ),
-                      ),
+                      const NotificationBellButton(),
                     ],
                   ),
                   DecoratedBox(
