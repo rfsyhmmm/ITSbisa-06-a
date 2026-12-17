@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:itsbisa/models/campaign.dart';
@@ -437,6 +438,32 @@ class CampaignService {
     return rows.map(CampaignUpdate.fromMap).toList();
   }
 
+  /// Menambah kabar terbaru (id null) atau mengubah kabar yang sudah ada
+  /// (F09, operasi Create dan Update). RLS hanya mengizinkan pemilik kampanye.
+  static Future<void> saveUpdate({
+    required String campaignId,
+    String? id,
+    required String title,
+    required String content,
+  }) async {
+    final values = {'title': title.trim(), 'content': content.trim()};
+    final List<dynamic> rows = id == null
+        ? await _db
+              .from('campaign_updates')
+              .insert({...values, 'campaign_id': campaignId})
+              .select('id')
+        : await _db
+              .from('campaign_updates')
+              .update(values)
+              .eq('id', id)
+              .select('id');
+    if (rows.isEmpty) {
+      throw const ItsbisaException(
+        'Kabar tidak dapat disimpan. Pastikan ini kampanye milik Anda.',
+      );
+    }
+  }
+
   /// Menghapus satu kabar terbaru milik pemilik kampanye (F09, operasi Delete).
   /// Hanya baris kabar yang dihapus; kampanye, donasi, dan laporan dana tetap.
   static Future<void> deleteUpdate(String id) async {
@@ -582,7 +609,36 @@ class CampaignService {
         )
         .eq('id', _uid)
         .single();
+    _publishMyName(row['full_name'] as String?);
     return PayoutInfo.fromMap(row);
+  }
+
+  /// Nama profil pengguna yang sedang login (`profiles.full_name`).
+  /// Diperbarui setiap kali profil dibaca atau diubah, sehingga sapaan di
+  /// Home langsung ikut berubah setelah nama diganti di halaman Profil.
+  static final myProfileName = ValueNotifier<({String uid, String name})?>(
+    null,
+  );
+
+  static void _publishMyName(String? fullName) {
+    final uid = _db.auth.currentUser?.id;
+    final name = fullName?.trim() ?? '';
+    if (uid == null || name.isEmpty) return;
+    myProfileName.value = (uid: uid, name: name);
+  }
+
+  /// Hanya membaca `full_name`, agar sapaan tidak gagal hanya karena kolom
+  /// lain (rekening, role) tidak dapat dibaca.
+  static Future<String?> fetchMyProfileName() async {
+    final row = await _db
+        .from('profiles')
+        .select('full_name')
+        .eq('id', _uid)
+        .maybeSingle();
+    final name = (row?['full_name'] as String?)?.trim() ?? '';
+    if (name.isEmpty) return null;
+    _publishMyName(name);
+    return name;
   }
 
   static Future<void> updateProfileName(String fullName) async {
@@ -592,6 +648,7 @@ class CampaignService {
         .eq('id', _uid)
         .select('id')
         .single();
+    _publishMyName(fullName);
   }
 
   static Future<void> updatePayout({
@@ -611,6 +668,7 @@ class CampaignService {
           'account_holder': accountHolder.trim(),
         })
         .eq('id', _uid);
+    _publishMyName(fullName);
   }
 
   // ------------------------------------------------------------------ pengajuan (F05)

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:itsbisa/theme/app_colors.dart';
 import 'package:itsbisa/widgets/primary_button.dart';
+import 'package:itsbisa/widgets/route_depth.dart';
 
 /// Komponen tampilan Figma "Canonical UI" (S02–S08):
 /// latar biru muda, kartu putih bersudut 16, label kecil biru (overline),
@@ -85,7 +86,17 @@ class ItsPage extends StatelessWidget {
             color: AppColors.navy,
           ),
         ),
-        actions: actions,
+        actions: [
+          ...?actions,
+          // Halaman yang jauh dari menu utama: satu ketukan kembali ke Beranda.
+          if (routeDepthObserver.depthOf(ModalRoute.of(context)) >= 3)
+            IconButton(
+              tooltip: 'Kembali ke Beranda',
+              icon: const Icon(Icons.home_outlined),
+              onPressed: () =>
+                  Navigator.popUntil(context, (route) => route.isFirst),
+            ),
+        ],
       ),
       body: body,
       bottomNavigationBar: bottom == null

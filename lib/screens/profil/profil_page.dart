@@ -248,6 +248,28 @@ class _ProfilPageState extends State<ProfilPage>
                     ),
                     const SizedBox(height: 14),
                     _DonorBadgesCard(badges: _data.badges),
+                    const SizedBox(height: 14),
+                    _ProfileCard(
+                      child: Material(
+                        color: AppColors.surface,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(
+                            Icons.campaign_outlined,
+                            color: AppColors.navy,
+                          ),
+                          title: const Text('Kampanye Saya'),
+                          subtitle: const Text(
+                            'Ajukan dan kelola kampanye Anda',
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            AppRoutes.myCampaigns,
+                          ),
+                        ),
+                      ),
+                    ),
                     if (!_loading && _loadError == null && _data.isAdmin) ...[
                       const SizedBox(height: 14),
                       _ProfileCard(

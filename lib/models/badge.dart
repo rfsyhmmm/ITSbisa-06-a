@@ -139,7 +139,19 @@ class BadgesOverview {
 
     return BadgesOverview(
       badges: [
-        ...catalog,
+        // Lencana dari database juga dianggap diperoleh begitu targetnya
+        // tercapai, walaupun baris user_badges belum tercatat.
+        for (final badge in catalog)
+          badge.isEarned
+              ? badge
+              : badge.copyWith(
+                  isEarned:
+                      badge.currentProgress(
+                        moneyCount: moneyDonationCount,
+                        goodsCount: goodsDonationCount,
+                      ) >=
+                      badge.threshold,
+                ),
         for (final badge in _donationMilestones)
           if (!configuredMilestones.contains((
             badge.metricType,
@@ -159,22 +171,97 @@ class BadgesOverview {
     );
   }
 
+  /// Katalog bawaan; dipakai bila baris yang sama (jenis metrik + target)
+  /// belum ada di tabel `badges`. Sama dengan migration 012.
   static const _donationMilestones = [
+    BadgeItem(
+      id: 'local:donasi-dana-pertama',
+      slug: 'donasi-dana-pertama',
+      name: 'Hello, World!',
+      description: 'Donasi dana pertama Anda berhasil dibayar.',
+      iconPath: 'assets/images/badge_first_money_donation.png',
+      metricType: BadgeMetricType.moneyCount,
+      threshold: 1,
+    ),
+    BadgeItem(
+      id: 'local:donatur-rutin',
+      slug: 'donatur-rutin',
+      name: 'Combo x3',
+      description: 'Selesaikan 3 donasi dana yang berhasil dibayar.',
+      metricType: BadgeMetricType.moneyCount,
+      threshold: 3,
+    ),
+    BadgeItem(
+      id: 'local:penyokong-setia',
+      slug: 'penyokong-setia',
+      name: 'Sultan',
+      description: 'Selesaikan 10 donasi dana yang berhasil dibayar.',
+      metricType: BadgeMetricType.moneyCount,
+      threshold: 10,
+    ),
+    BadgeItem(
+      id: 'local:pilar-kebaikan',
+      slug: 'pilar-kebaikan',
+      name: 'Infinite Money Glitch',
+      description: 'Selesaikan 25 donasi dana yang berhasil dibayar.',
+      metricType: BadgeMetricType.moneyCount,
+      threshold: 25,
+    ),
     BadgeItem(
       id: 'local:donasi-barang-pertama',
       slug: 'donasi-barang-pertama',
-      name: 'Donasi Barang Pertama',
-      description: 'Selesaikan satu donasi barang hingga diterima penggalang.',
+      name: 'Pakeeet!',
+      description: 'Donasi barang pertama Anda diterima penggalang.',
       metricType: BadgeMetricType.goodsCount,
       threshold: 1,
     ),
     BadgeItem(
+      id: 'local:berbagi-barang',
+      slug: 'berbagi-barang',
+      name: 'Inventory Penuh',
+      description: 'Selesaikan 3 donasi barang hingga diterima penggalang.',
+      metricType: BadgeMetricType.goodsCount,
+      threshold: 3,
+    ),
+    BadgeItem(
+      id: 'local:gudang-kebaikan',
+      slug: 'gudang-kebaikan',
+      name: 'Gacha Lootbox',
+      description: 'Selesaikan 10 donasi barang hingga diterima penggalang.',
+      metricType: BadgeMetricType.goodsCount,
+      threshold: 10,
+    ),
+    BadgeItem(
       id: 'local:donasi-5-kali',
       slug: 'donasi-5-kali',
-      name: '5 Kali Donasi',
-      description: 'Selesaikan lima donasi dana atau barang secara total.',
+      name: 'Full Party',
+      description: 'Selesaikan 5 donasi dana atau barang secara total.',
       metricType: BadgeMetricType.totalCount,
       threshold: 5,
+    ),
+    BadgeItem(
+      id: 'local:sahabat-kampus',
+      slug: 'sahabat-kampus',
+      name: 'Main Character',
+      description: 'Selesaikan 15 donasi dana atau barang secara total.',
+      metricType: BadgeMetricType.totalCount,
+      threshold: 15,
+    ),
+    BadgeItem(
+      id: 'local:pahlawan-its',
+      slug: 'pahlawan-its',
+      name: 'Certified Orang Baik',
+      description: 'Selesaikan 30 donasi dana atau barang secara total.',
+      metricType: BadgeMetricType.totalCount,
+      threshold: 30,
+    ),
+    BadgeItem(
+      id: 'local:legenda-itsbisa',
+      slug: 'legenda-itsbisa',
+      name: 'LOH YA BOLEH WONG DIDONASIKAN KOK',
+      description: 'Selesaikan 50 donasi dana atau barang secara total.',
+      metricType: BadgeMetricType.totalCount,
+      threshold: 50,
     ),
   ];
 

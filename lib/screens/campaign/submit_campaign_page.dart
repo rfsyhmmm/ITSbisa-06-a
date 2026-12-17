@@ -360,6 +360,10 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
       autovalidateMode: _submitted
           ? AutovalidateMode.onUserInteraction
           : AutovalidateMode.disabled,
+      // Pesan error lama langsung hilang begitu kolom diperbaiki.
+      onChanged: () {
+        if (_submitted) _formKey.currentState?.validate();
+      },
       child: ItsPage(
         title: 'Informasi Kampanye',
         bottom: PrimaryButton(

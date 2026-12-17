@@ -94,6 +94,37 @@ void main() {
       expect(overview.nextBadge?.id, 'b2');
     });
 
+    test('badge counts as earned as soon as its target is reached', () {
+      const combo = BadgeItem(
+        id: 'db:combo',
+        slug: 'donatur-rutin',
+        name: 'Combo x3',
+        metricType: BadgeMetricType.moneyCount,
+        threshold: 3,
+      );
+
+      final before = BadgesOverview.withDonationMilestones(
+        catalog: const [combo],
+        moneyDonationCount: 2,
+        goodsDonationCount: 0,
+      );
+      final after = BadgesOverview.withDonationMilestones(
+        catalog: const [combo],
+        moneyDonationCount: 3,
+        goodsDonationCount: 0,
+      );
+
+      bool earned(BadgesOverview o, String slug) =>
+          o.badges.firstWhere((b) => b.slug == slug).isEarned;
+
+      expect(earned(before, 'donatur-rutin'), isFalse);
+      expect(earned(after, 'donatur-rutin'), isTrue);
+      // Katalog bawaan ikut terbuka saat targetnya tercapai.
+      expect(earned(after, 'donasi-dana-pertama'), isTrue);
+      expect(earned(after, 'donasi-barang-pertama'), isFalse);
+      expect(after.badges.where((b) => b.slug == 'donatur-rutin').length, 1);
+    });
+
     test('reports allEarned when every active badge is earned', () {
       final overview = BadgesOverview(
         badges: [
@@ -201,7 +232,8 @@ void main() {
 
       expect(attempts, 2);
       expect(find.text('Yang dihitung'), findsOneWidget);
-      expect(find.text('Langkah Pertama'), findsNothing);
+      expect(_inCollection('Langkah Pertama'), findsNothing);
+      expect(find.text('Lencana Terkunci (1)'), findsOneWidget);
       expect(find.textContaining('Setiap jenis lencana diberikan'), findsOneWidget);
     });
 
@@ -304,14 +336,51 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Yang dihitung'), findsOneWidget);
-      expect(find.text('Donatur Pemula'), findsNothing);
+      expect(_inCollection('Donatur Pemula'), findsNothing);
+      expect(find.text('0/1 lencana diperoleh (0%)'), findsOneWidget);
 
       hasEarnedBadge = true;
       await tester.drag(find.byType(ListView), const Offset(0, 360));
       await tester.pumpAndSettle();
 
       expect(find.text('Yang dihitung'), findsNothing);
-      expect(find.text('Donatur Pemula'), findsOneWidget);
+      expect(_inCollection('Donatur Pemula'), findsOneWidget);
+      expect(find.text('1/1 lencana diperoleh (100%)'), findsOneWidget);
+      expect(find.textContaining('Lencana Terkunci'), findsNothing);
+    });
+
+    testWidgets('locked badges show requirement and progress', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BadgesPage(
+            onLoadBadges: () async => const BadgesOverview(
+              badges: [
+                BadgeItem(
+                  id: 'b2',
+                  slug: 'donatur-rutin',
+                  name: 'Donatur Rutin',
+                  description: 'Selesaikan 3 donasi dana yang berhasil dibayar.',
+                  metricType: BadgeMetricType.moneyCount,
+                  threshold: 3,
+                ),
+              ],
+              moneyDonationCount: 2,
+              goodsDonationCount: 0,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Lencana Terkunci (1)'), findsOneWidget);
+      expect(find.text('Donatur Rutin'), findsOneWidget);
+      expect(
+        find.text('Selesaikan 3 donasi dana yang berhasil dibayar.'),
+        findsOneWidget,
+      );
+      expect(find.text('2 dari 3 donasi dana berhasil'), findsOneWidget);
+      expect(find.byIcon(Icons.lock_rounded), findsOneWidget);
+      expect(_inCollection('Donatur Rutin'), findsNothing);
     });
 
     testWidgets('renders the bundled first money donation badge', (
@@ -397,3 +466,12 @@ void main() {
     });
   });
 }
+
+/// Mencari teks di dalam kartu "Koleksi Anda" saja.
+Finder _inCollection(String text) => find.descendant(
+  of: find.ancestor(
+    of: find.text('Koleksi Anda'),
+    matching: find.byType(InfoCard),
+  ),
+  matching: find.text(text),
+);

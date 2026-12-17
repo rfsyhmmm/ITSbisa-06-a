@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:itsbisa/models/goods.dart';
 import 'package:itsbisa/routes/app_routes.dart';
+import 'package:itsbisa/screens/barang/goods_donor_pages.dart';
 import 'package:itsbisa/services/goods_donor_service.dart';
 import 'package:itsbisa/services/supabase_errors.dart';
 import 'package:itsbisa/utils/formatters.dart';
@@ -83,6 +84,7 @@ class _GoodsOffersHistoryState extends State<GoodsOffersHistory>
             for (final o in offers) ...[
               InfoCard(
                 overline: joinLabel(['Barang', o.statusLabel]),
+                overlineColor: goodsOfferColor(o.status),
                 title: o.campaignTitle,
                 children: [
                   CardText(

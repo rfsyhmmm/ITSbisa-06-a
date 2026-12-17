@@ -79,11 +79,10 @@ void main() {
       expect(btnRect1.bottom, equals(btnRect2.bottom));
 
       expect(find.text('Donasi'), findsNWidgets(2));
-      expect(find.text('Sisa hari'), findsNWidgets(2));
+      expect(find.text('Sisa 7 hari'), findsOneWidget);
+      expect(find.text('Sisa 1 hari'), findsOneWidget);
       expect(find.text('Rp200.000'), findsOneWidget);
       expect(find.text('Rp1.000'), findsOneWidget);
-      expect(find.text('7'), findsOneWidget);
-      expect(find.text('1'), findsOneWidget);
     },
   );
 
@@ -145,6 +144,6 @@ void main() {
       ),
     );
 
-    expect(find.text('Donate'), findsOneWidget);
+    expect(find.text('Donasi'), findsOneWidget);
   });
 }

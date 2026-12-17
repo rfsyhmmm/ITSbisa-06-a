@@ -19,6 +19,8 @@ class Donation {
     this.expiryTime,
     this.campaignCoverUrl,
     this.requestId,
+    this.campaignStatus,
+    this.campaignDeadline,
   });
 
   final String id;
@@ -37,6 +39,13 @@ class Donation {
   final String? redirectUrl;
   final DateTime? expiryTime;
   final String? campaignCoverUrl;
+  final String? campaignStatus;
+  final DateTime? campaignDeadline;
+
+  /// Kampanye sudah tidak menerima donasi (selesai, dicairkan, atau tenggat habis).
+  bool get campaignClosed =>
+      (campaignStatus != null && campaignStatus != 'active') ||
+      (campaignDeadline != null && !campaignDeadline!.isAfter(DateTime.now()));
 
   bool get isPending => status == 'pending';
   bool get isPaid => status == 'paid';
@@ -44,6 +53,7 @@ class Donation {
   /// Pembayaran tertunda bisa dilanjutkan selama belum kedaluwarsa (F08).
   bool get canResumePayment =>
       isPending &&
+      !campaignClosed &&
       expiryTime != null &&
       (redirectUrl ?? '').isNotEmpty &&
       (expiryTime == null || expiryTime!.isAfter(DateTime.now()));
@@ -71,6 +81,8 @@ class Donation {
       campaignId: m['campaign_id'] as String,
       campaignTitle: (campaign?['title'] ?? 'Kampanye') as String,
       campaignCoverUrl: campaign?['cover_image_url'] as String?,
+      campaignStatus: campaign?['status'] as String?,
+      campaignDeadline: asDate(campaign?['deadline']),
       amount: asInt(m['amount']),
       status: m['status'] as String,
       isAnonymous: (m['is_anonymous'] ?? false) as bool,

@@ -203,6 +203,12 @@ class _DonationDetailPageState extends State<DonationDetailPage>
               InfoCard(
                 title: 'Periksa transaksi',
                 children: [
+                  if (d.campaignClosed)
+                    const CardText(
+                      'Kampanye ini sudah selesai, jadi pembayaran tidak dapat '
+                      'dilanjutkan. Silakan batalkan transaksi ini.',
+                      muted: true,
+                    ),
                   CardButton(
                     label: 'Cek Status Pembayaran',
                     onPressed: _cancelling ? null : _refresh,

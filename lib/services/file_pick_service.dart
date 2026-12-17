@@ -62,6 +62,17 @@ class FilePickService {
     );
     if (file == null) return null;
 
+    // Filter dialog bisa dilewati (misalnya "Semua berkas" di browser),
+    // jadi format dicek lagi setelah berkas dipilih.
+    final ext = file.name.contains('.')
+        ? file.name.split('.').last.toLowerCase()
+        : '';
+    if (!extensions.contains(ext)) {
+      throw Exception(
+        'Format berkas harus ${extensions.map((e) => e.toUpperCase()).join(', ')}',
+      );
+    }
+
     final bytes = await file.readAsBytes();
     if (bytes.length > maxSize) {
       throw Exception('Ukuran berkas maksimal ${maxSize ~/ (1024 * 1024)} MB');
