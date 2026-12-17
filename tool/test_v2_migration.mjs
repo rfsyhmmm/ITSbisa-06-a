@@ -1,0 +1,121 @@
+// npm install --prefix .cache/sql-validation --no-save --package-lock=false @electric-sql/pglite
+// node tool/test_v2_migration.mjs <schema-dump.sql>
+import { PGlite } from '../.cache/sql-validation/node_modules/@electric-sql/pglite/dist/index.js';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const db = new PGlite();
+const dump = readFileSync(process.argv[2], 'utf8').replaceAll('\r\n', '\n');
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+  create schema auth; create schema storage; create schema itsbisa_private;
+  create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}');
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+  create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+  create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(text) returns text[] language sql as $$ select (string_to_array($1,'/'))[1:array_length(string_to_array($1,'/'),1)-1] $$;
+  grant usage on schema public,auth,storage,itsbisa_private to authenticated,anon,service_role;
+  grant all on storage.objects to authenticated;
+  set check_function_bodies=false;`);
+for (const match of dump.matchAll(/^CREATE TABLE public\.\w+ \([\s\S]*?^\);/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^CREATE FUNCTION (?:public|itsbisa_private)\.[\s\S]*?AS (\$[^$]*\$)[\s\S]*?\1;/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^ALTER TABLE ONLY public\.\w+\n\s+ADD CONSTRAINT[\s\S]*?;/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^CREATE TRIGGER .* ON public\..*;/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^ALTER TABLE public\.\w+ ENABLE ROW LEVEL SECURITY;/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^CREATE POLICY .* ON public\.[\s\S]*?;/gm)) await db.exec(match[0]);
+for (const match of dump.matchAll(/^GRANT .* ON TABLE public\..*;/gm)) await db.exec(match[0]);
+const migration = readFileSync('supabase/migrations/003_money_flow_v2.sql','utf8');
+await db.exec(migration);
+await db.exec(migration);
+console.log('PASS: v2 upgrade applies twice with original tables, constraints and triggers');
+const owner='00000000-0000-4000-8000-000000000001';
+const donor='00000000-0000-4000-8000-000000000002';
+const admin='00000000-0000-4000-8000-000000000003';
+const outsider='00000000-0000-4000-8000-000000000004';
+const unverified='00000000-0000-4000-8000-000000000005';
+for (const id of [owner,donor,admin,outsider,unverified]) {
+  await db.query(`insert into auth.users(id,email,email_confirmed_at) values($1,$2,$3)`,[id,`${id.slice(-1)}@student.its.ac.id`,id===unverified?null:new Date().toISOString()]);
+  await db.query(`insert into profiles(id,full_name,role,payout_method,bank_name,account_number,account_holder)
+    values($1,'Pengguna',$2,'bank','BCA','123','Pengguna')`,[id,id===admin?'admin':'user']);
+}
+const category=(await db.query(`insert into categories(name,slug) values('UKT','ukt') returning id`)).rows[0].id;
+async function asUser(id) { await db.exec('reset role'); await db.query(`select set_config('request.jwt.claim.sub',$1,false)`,[id??'']); await db.exec('set role authenticated'); }
+async function rejects(sql,params=[]) { await assert.rejects(()=>db.query(sql,params)); }
+await asUser(owner);
+const campaign=(await db.query(`insert into campaigns(id,category_id,title,story,target_amount,deadline,campaign_type)
+  values(gen_random_uuid(),$1,'Bantuan UKT','Cerita bantuan',10000,now()+interval '1 day','money') returning id`,[category])).rows[0].id;
+await db.query(`insert into campaign_beneficiaries(campaign_id,recipient_type,recipient_name,is_self) values($1,'Mahasiswa','Penerima',true)`,[campaign]);
+await db.query(`insert into campaign_documents(campaign_id,document_type,file_path,file_name) values($1,'pendukung','doc.pdf','doc.pdf')`,[campaign]);
+await db.query('select submit_campaign($1)',[campaign]);
+await asUser(donor); await rejects(`select review_campaign($1,'approved')`,[campaign]);
+await asUser(admin); await db.query(`select review_campaign($1,'approved')`,[campaign]);
+console.log('PASS: owner submission, non-admin denied, admin approval');
+const request='00000000-0000-4000-8000-000000000010';
+await asUser(unverified); await rejects(`select * from create_money_donation($1,5000,false,null,$2)`,[campaign,request]);
+await asUser(donor); await rejects(`select * from create_money_donation($1,4999,false,null,$2)`,[campaign,request]);
+const checkout=(await db.query(`select * from create_money_donation($1,5000,true,'Semangat',$2)`,[campaign,request])).rows[0];
+const retry=(await db.query(`select * from create_money_donation($1,5000,true,'Semangat',$2)`,[campaign,request])).rows[0];
+assert.equal(checkout.donation_id,retry.donation_id);
+await rejects(`select * from create_money_donation($1,6000,true,'Semangat',$2)`,[campaign,request]);
+await rejects(`select apply_payment_notification('{}')`);
+console.log('PASS: verification, minimum amount, idempotent retry, changed request rejected, payment RPC protected');
+await db.exec('reset role');
+const payload={order_id:checkout.order_id,gross_amount:5000,transaction_status:'settlement'};
+await rejects('select apply_payment_notification($1)',[{...payload,gross_amount:6000}]);
+await db.query('select apply_payment_notification($1)',[payload]);
+await db.query('select apply_payment_notification($1)',[payload]);
+await db.query('select apply_payment_notification($1)',[{...payload,transaction_status:'pending'}]);
+assert.equal(Number((await db.query('select collected_amount from campaigns where id=$1',[campaign])).rows[0].collected_amount),5000);
+await asUser(outsider);
+const donors=(await db.query('select * from list_campaign_donors($1)',[campaign])).rows;
+assert.equal(donors[0].donor_name,'Anonim');
+assert.equal((await db.query('select * from donations where id=$1',[checkout.donation_id])).rows.length,0);
+await rejects('select request_disbursement($1)',[campaign]);
+console.log('PASS: amount mismatch, duplicate/out-of-order notifications, anonymity and donation isolation');
+await db.exec('reset role');
+await db.query(`update campaigns set deadline=now()-interval '1 second' where id=$1`,[campaign]);
+await db.query('select close_due_campaigns()');
+assert.equal((await db.query('select status from campaigns where id=$1',[campaign])).rows[0].status,'completed');
+await asUser(donor); await rejects(`select * from create_money_donation($1,5000,false,null,gen_random_uuid())`,[campaign]);
+await asUser(owner);
+const disbursement=(await db.query('select request_disbursement($1) id',[campaign])).rows[0].id;
+await asUser(admin); await db.query(`select process_disbursement($1,false,'Perbaiki rekening')`,[disbursement]);
+await asUser(owner); await db.query('select request_disbursement($1)',[campaign]);
+await asUser(admin); await rejects(`select process_disbursement($1,true,null,'missing')`,[disbursement]);
+await db.exec('reset role'); await db.query(`insert into storage.objects(bucket_id,name) values('transfer-proofs',$1)`,[`${campaign}/proof.pdf`]);
+await asUser(admin); await db.query(`select process_disbursement($1,true,null,$2)`,[disbursement,`${campaign}/proof.pdf`]);
+await asUser(owner);
+await rejects(`select submit_fund_report($1,'Penggunaan dana',5000,array['invalid'])`,[campaign]);
+await db.exec('reset role'); await db.query(`insert into storage.objects(bucket_id,name) values('report-evidence',$1)`,[`${owner}/${campaign}/nota.png`]);
+await asUser(owner); await db.query(`select submit_fund_report($1,'Penggunaan dana untuk UKT',5000,array[$2])`,[campaign,`${owner}/${campaign}/nota.png`]);
+assert.equal((await db.query(`delete from storage.objects where name=$1 returning id`,[`${owner}/${campaign}/nota.png`])).rows.length,0);
+await db.query(`insert into storage.objects(bucket_id,name) values('report-evidence',$1)`,[`${owner}/${campaign}/unused.png`]);
+assert.equal((await db.query(`delete from storage.objects where name=$1 returning id`,[`${owner}/${campaign}/unused.png`])).rows.length,1);
+await rejects(`select submit_fund_report($1,'Laporan kedua',5000,array[$2])`,[campaign,`${owner}/${campaign}/nota.png`]);
+await db.exec('reset role');
+assert.equal((await db.query('select status from campaigns where id=$1',[campaign])).rows[0].status,'reported');
+console.log('PASS: deadline closure, revision/resubmission, private proof validation, report publication once');
+// New fixtures exercise the existing goods subsystem and pending-payment boundary.
+await db.query(`insert into campaigns(owner_id,category_id,title,story,target_amount,deadline,campaign_type,status)
+ values($1,$2,'Barang','Barang',null,now()-interval '1 second','goods','active')`,[owner,category]);
+const money2=(await db.query(`insert into campaigns(owner_id,category_id,title,story,target_amount,deadline,campaign_type,status)
+ values($1,$2,'Dana kedua','Dana',5000,now()+interval '1 day','money','active') returning id`,[owner,category])).rows[0].id;
+await asUser(donor);
+const first=(await db.query(`select * from create_money_donation($1,5000,false,null,gen_random_uuid())`,[money2])).rows[0];
+const pending=(await db.query(`select * from create_money_donation($1,5000,false,null,gen_random_uuid())`,[money2])).rows[0];
+await db.exec('reset role');
+await db.query('select apply_payment_notification($1)',[{order_id:first.order_id,gross_amount:5000,transaction_status:'settlement'}]);
+assert.equal((await db.query('select status from campaigns where id=$1',[money2])).rows[0].status,'completed');
+await asUser(owner); await rejects('select request_disbursement($1)',[money2]);
+await db.exec('reset role');
+await db.query('select apply_payment_notification($1)',[{order_id:pending.order_id,gross_amount:5000,transaction_status:'settlement'}]);
+assert.equal(Number((await db.query('select collected_amount from campaigns where id=$1',[money2])).rows[0].collected_amount),10000);
+const manual=(await db.query('select apply_payment_notification($1) result',[{order_id:first.order_id,gross_amount:5000,transaction_status:'partial_refund'}])).rows[0].result;
+assert.equal(manual,'manual_review');
+assert.equal(Number((await db.query('select collected_amount from campaigns where id=$1',[money2])).rows[0].collected_amount),10000);
+await asUser(owner); await rejects('select request_disbursement($1)',[money2]);
+const list=(await db.query('select * from get_money_campaigns()')).rows;
+assert.ok(list.every(row=>row.campaign_type==='money'));
+await db.exec('reset role'); await db.query('select close_due_campaigns()');
+assert.equal((await db.query(`select status from campaigns where campaign_type='goods'`)).rows[0].status,'completed');
+console.log('PASS: target closure, pending blocks payout, late settlement counted, partial refund blocks payout, goods preserved and excluded from money list');
+await db.close();
