@@ -114,16 +114,21 @@ class _BadgesPageState extends State<BadgesPage>
     }
 
     final earned = overview.earnedBadges;
+    final locked = overview.lockedBadges;
+    final total = overview.badges.length;
     return [
       if (_refreshing) ...[
         const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 16),
       ],
       if (errorCard != null) ...[errorCard, const SizedBox(height: 16)],
-      const _BadgeDetailCard(
+      _BadgeDetailCard(
         overline: 'LENCANA DONATUR',
         title: 'Partisipasi yang bermakna',
         description: 'Terima kasih telah ikut membantu warga ITS.',
+        children: [
+          if (total > 0) _BadgeSummary(earned: earned.length, total: total),
+        ],
       ),
       const SizedBox(height: 16),
       const _BadgeDetailCard(
@@ -155,7 +160,148 @@ class _BadgesPageState extends State<BadgesPage>
           ],
         ],
       ),
+      if (locked.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        _BadgeDetailCard(
+          title: 'Lencana Terkunci (${locked.length})',
+          description:
+              'Lencana yang masih bisa Anda raih beserta cara mendapatkannya.',
+          children: [
+            const SizedBox(height: 12),
+            for (var index = 0; index < locked.length; index++) ...[
+              if (index > 0) const SizedBox(height: 12),
+              _LockedBadgeTile(
+                badge: locked[index],
+                moneyCount: overview.moneyDonationCount,
+                goodsCount: overview.goodsDonationCount,
+              ),
+            ],
+          ],
+        ),
+      ],
     ];
+  }
+}
+
+/// Ringkasan seperti pencapaian Steam: "3/11 lencana diperoleh (27%)".
+class _BadgeSummary extends StatelessWidget {
+  const _BadgeSummary({required this.earned, required this.total});
+
+  final int earned;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = total == 0 ? 0.0 : earned / total;
+    final percent = (ratio * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$earned/$total lencana diperoleh ($percent%)',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.navy,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 8,
+              backgroundColor: AppColors.border,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lencana yang belum diperoleh: ikon abu-abu, syarat, dan progress bar.
+class _LockedBadgeTile extends StatelessWidget {
+  const _LockedBadgeTile({
+    required this.badge,
+    required this.moneyCount,
+    required this.goodsCount,
+  });
+
+  final BadgeItem badge;
+  final int moneyCount;
+  final int goodsCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = badge.progressRatio(
+      moneyCount: moneyCount,
+      goodsCount: goodsCount,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _BadgeAvatar(badge: badge, locked: true),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  badge.name,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  badge.description ?? badge.requirementText,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: ratio,
+                    minHeight: 6,
+                    backgroundColor: AppColors.border,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  badge.progressSummary(
+                    moneyCount: moneyCount,
+                    goodsCount: goodsCount,
+                  ),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -305,36 +451,27 @@ class _BadgeTileCard extends StatelessWidget {
 }
 
 class _BadgeAvatar extends StatelessWidget {
-  const _BadgeAvatar({required this.badge});
+  const _BadgeAvatar({required this.badge, this.locked = false});
 
   final BadgeItem badge;
+  final bool locked;
 
-  IconData _fallbackIcon() {
-    if (badge.metricType == BadgeMetricType.goodsCount &&
-        badge.threshold == 1) {
-      return Icons.inventory_2_rounded;
-    }
-    if (badge.metricType == BadgeMetricType.totalCount &&
-        badge.threshold == 5) {
-      return Icons.emoji_events_rounded;
-    }
-
-    final slug = badge.slug.toLowerCase();
-    if (slug.contains('first') || slug.contains('pertama')) {
-      return Icons.stars_rounded;
-    }
-    if (slug.contains('hero') ||
-        slug.contains('juara') ||
-        slug.contains('legend') ||
-        badge.threshold >= 10) {
-      return Icons.emoji_events_rounded;
-    }
-    return switch (badge.metricType) {
-      BadgeMetricType.moneyCount => Icons.volunteer_activism_rounded,
-      BadgeMetricType.goodsCount => Icons.inventory_2_rounded,
-      _ => Icons.workspace_premium_rounded,
-    };
-  }
+  IconData _fallbackIcon() => switch ((badge.metricType, badge.threshold)) {
+    (BadgeMetricType.moneyCount, 1) => Icons.volunteer_activism_rounded,
+    (BadgeMetricType.moneyCount, 3) => Icons.favorite_rounded,
+    (BadgeMetricType.moneyCount, 10) => Icons.handshake_rounded,
+    (BadgeMetricType.moneyCount, 25) => Icons.account_balance_rounded,
+    (BadgeMetricType.goodsCount, 1) => Icons.inventory_2_rounded,
+    (BadgeMetricType.goodsCount, 3) => Icons.card_giftcard_rounded,
+    (BadgeMetricType.goodsCount, 10) => Icons.warehouse_rounded,
+    (BadgeMetricType.totalCount, 5) => Icons.emoji_events_rounded,
+    (BadgeMetricType.totalCount, 15) => Icons.groups_rounded,
+    (BadgeMetricType.totalCount, 30) => Icons.military_tech_rounded,
+    (BadgeMetricType.totalCount, 50) => Icons.auto_awesome_rounded,
+    (BadgeMetricType.moneyCount, _) => Icons.volunteer_activism_rounded,
+    (BadgeMetricType.goodsCount, _) => Icons.inventory_2_rounded,
+    _ => Icons.workspace_premium_rounded,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -371,15 +508,44 @@ class _BadgeAvatar extends StatelessWidget {
       content = icon;
     }
 
-    return Container(
+    final tile = Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.primaryLight,
+        color: locked ? AppColors.border : AppColors.primaryLight,
         borderRadius: BorderRadius.circular(14),
       ),
       alignment: Alignment.center,
       child: content,
+    );
+    if (!locked) return tile;
+    // Lencana terkunci ditampilkan abu-abu dengan ikon gembok kecil.
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ColorFiltered(
+          colorFilter: const ColorFilter.matrix(<double>[
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0.2126, 0.7152, 0.0722, 0, 0,
+            0, 0, 0, 0.6, 0,
+          ]),
+          child: tile,
+        ),
+        const Positioned(
+          right: -4,
+          bottom: -4,
+          child: CircleAvatar(
+            radius: 10,
+            backgroundColor: AppColors.surface,
+            child: Icon(
+              Icons.lock_rounded,
+              size: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
