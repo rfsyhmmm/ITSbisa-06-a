@@ -189,7 +189,13 @@ class _SubmitCampaignPageState extends State<SubmitCampaignPage> {
         }
       });
       _autosaveReady = true;
-      if (restored) showSnack(context, 'Draf pengajuan dipulihkan');
+      // Berkas tidak ikut tersimpan di draf, jadi ingatkan untuk unggah ulang.
+      if (restored) {
+        showSnack(
+          context,
+          'Draf pengajuan dipulihkan. Unggah ulang foto sampul dan dokumen.',
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _loadError = e);
     } finally {
