@@ -219,12 +219,12 @@ Skenario pengujian manual per alur (kampanye, donasi dana, donasi barang, admin)
 
 Kelompok A6, Teknologi Berkembang, Sistem Informasi ITS 2026/2027.
 
-| Nama | NRP |
-|---|---|
-| Adiiba Putri Hanifah | 5026241009 |
-| Rafsyah Fachri Isfansyah | 5026241086 |
-| Laurentius Lafrellio Soewandi | 5026241102 |
-| Ailsa Des Daneela | 5026241116 |
-| Muhammad Trinanda Thoriq | 5026241124 |
-| Muhammad Faqih Maulana | 5026241174 |
-| Satya Azka Aqilla | 5026241199 |
+| Nama | NRP | GitHub |
+|---|---|---|
+| Adiiba Putri Hanifah | 5026241009 | [@putriadiiba-crypto](https://github.com/putriadiiba-crypto) |
+| Rafsyah Fachri Isfansyah | 5026241086 | [@rfsyhmmm](https://github.com/rfsyhmmm) |
+| Laurentius Lafrellio Soewandi | 5026241102 | [@lafrellephm](https://github.com/lafrellephm) |
+| Ailsa Des Daneela | 5026241116 | [@ailsaddaneela](https://github.com/ailsaddaneela) |
+| Muhammad Trinanda Thoriq | 5026241124 | [@MuhammadTrinandaThoriq](https://github.com/MuhammadTrinandaThoriq) |
+| Muhammad Faqih Maulana | 5026241174 | [@stadsa](https://github.com/stadsa) |
+| Satya Azka Aqilla | 5026241199 | [@SatyaAzka](https://github.com/SatyaAzka) |
