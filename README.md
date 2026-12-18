@@ -221,7 +221,7 @@ Kelompok A6, Teknologi Berkembang, Sistem Informasi ITS 2026/2027.
 
 | Nama | NRP | GitHub |
 |---|---|---|
-| Adiiba Putri Hanifah | 5026241009 | [@USERNAME_ADIIBA](https://github.com/putriadiiba-crypto) |
+| Adiiba Putri Hanifah | 5026241009 | [@putriadiiba-crypto](https://github.com/putriadiiba-crypto) |
 | Rafsyah Fachri Isfansyah | 5026241086 | [@rfsyhmmm](https://github.com/rfsyhmmm) |
 | Laurentius Lafrellio Soewandi | 5026241102 | [@lafrellephm](https://github.com/lafrellephm) |
 | Ailsa Des Daneela | 5026241116 | [@ailsaddaneela](https://github.com/ailsaddaneela) |
